@@ -23,7 +23,7 @@ positive = more drift; 1000 session orders identical for all subjects; one-sided
 **Outputs:** `V1_Drift/thesis_figures/<notebook>/`, each figure as PNG (300 dpi) + PDF + CSV (plotted numbers) + JSON
 (configuration and statistics). Summaries are cached in `V1_Drift/thesis_figures/cache/`; set `fl.RECOMPUTE = True` after new runs.
 
-**Style:** bold titles, nothing below 8 pt at the 6.3-inch text width, SP teal (circles), TS vermillion (squares),
-ROIs one purple ramp. Change it in `figlib.py` only.
+**Style:** bold titles, nothing below 8 pt at the 6.3-inch text width, SP black (circles), TS blue (squares),
+ROIs a grey ramp (V1 darkest). Change it in `figlib.py` only.
 
 Older plotting notebooks (`SP_Model/7_plots`, `TS_Model/notebooks/TS_Plots`, `analysis/thesis_figures`) are kept as history; their figures are replaced by these notebooks.

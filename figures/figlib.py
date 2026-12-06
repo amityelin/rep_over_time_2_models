@@ -42,12 +42,12 @@ TS_TAG   = "k1"                                               # TS configuration
 SP_POP_ZSTR = ""                                              # normalization used for SP notebook 6 runs ("" = raw)
 
 # ---- style: one colour per model, used in every figure (validated palette, CVD-safe) ----
-# Journal-style palette (Nature Publishing Group teal / vermillion for the two models); every set used together
-# passes the colour-blind check (all pairs). Markers add a second cue: SP circle, TS square.
-COL = {"SP": "#00A087", "TS": "#E64B35",                       # models
-       "Henderson": "#6a4ce2", "TS_herpRF": "#E9A23B",         # validation figure only
-       "SP 6 levels": "#6a4ce2", "SP background": "#E9A23B", "SP matched voxels": "#B5338A",   # SP-control figure only (SP 4x4 stays teal)
-       "SP zeroMean": "#6a4ce2", "SP equalStd": "#E9A23B"}                                          # normalization figure only
+# Neutral palette: SP black, TS blue; controls and references in greys and lighter blues.
+# Markers carry identity as well as colour (SP circle, TS square; other series o, s, D, ^ by position).
+COL = {"SP": "#1a1a1a", "TS": "#2f6db3",                                                   # models
+       "Henderson": "#8c8c8c", "TS_herpRF": "#7fb0da",                                     # validation figure only
+       "SP 6 levels": "#5b8fc7", "SP background": "#8c8c8c", "SP matched voxels": "#7fb0da", # SP-control figure only (SP 4x4 stays black)
+       "SP zeroMean": "#5b8fc7", "SP equalStd": "#8c8c8c"}                                   # normalization figure only
 MARK = {"SP": "o", "TS": "s"}                                   # other series: o, s, ^, D by position
 LABEL = {"SP": "SP (4 ori × 4 SF, 18)", "TS": "TS (k1, 58)"}
 mpl.rcParams.update({
@@ -338,7 +338,7 @@ def figure1_validation(W):
 # ==================== Poster-layout figures (thesis Figs 3-7) ====================
 # One row per measure:
 #   [mean 30x30 session matrix, V1, SP] [same, TS] [change from lag 1, SP, by ROI] [same, TS] [drift strength across ROIs, SP vs TS]
-ROI_COL = {"V1": "#1b1340", "V2": "#4a3a9a", "V3": "#7d6cd0", "hV4": "#b0a4e6"}   # ordered ROIs: one hue, dark -> light
+ROI_COL = {"V1": "#000000", "V2": "#4d4d4d", "V3": "#858585", "hV4": "#b3b3b3"}   # ordered ROIs: grey ramp, dark -> light
 
 def _drift_stats(get, models, key, sign):
     """Group permutation test per model x ROI, FDR-BH across the 4 ROIs within each model."""
