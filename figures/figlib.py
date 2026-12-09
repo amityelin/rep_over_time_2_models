@@ -767,7 +767,8 @@ def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
     A decline with session number would mean measurement quality changed across the year."""
     ROWS_ = [("val_r2", _adjacent, "cvR², adjacent sessions", "session"),
              ("val_cc", _adjacent, "r, adjacent sessions", "session"),
-             ("val_r2", np.diag, "R², within session", "session")]
+             ("val_r2", np.diag, "R², within session", "session"),
+             ("val_cc", np.diag, "r, within session", "session")]
     fig, axs = plt.subplots(len(ROWS_), len(ROIS), figsize=(W_FULL * 1.25, 2.1 * len(ROWS_) + 0.5), squeeze=False, sharey="row")   # same y range per row
     rows, stats_ = [], {}
     for i, (k, fx, ylab, xlab) in enumerate(ROWS_):
@@ -794,7 +795,7 @@ def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
     h = [plt.Line2D([], [], color=COL[m], marker=MARK.get(m, "o"), ms=4, lw=1.4) for m in models]
     plt.tight_layout()
     fig.legend(h, [LABEL.get(m, m) for m in models], loc="upper center", ncol=len(models), bbox_to_anchor=(0.5, 0.0), frameon=False)
-    fig.suptitle("Model fit between adjacent sessions, across the experiment", y=1.03, fontsize=12, fontweight="bold")
+    fig.suptitle("Model fit across the experiment", y=1.03, fontsize=12, fontweight="bold")
     meta = dict(figure=name, test="per subject r(value, session number), mean over subjects; two-sided session-order permutation test (1000)",
                 stats=stats_, note="Roth & Merriam (2023) Fig. 1E: no trend in adjacent-session performance = stable measurement quality")
     save_fig(fig, name, meta, rows); plt.show()
