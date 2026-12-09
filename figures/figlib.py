@@ -47,7 +47,7 @@ SP_POP_ZSTR = ""                                              # normalization us
 # Markers carry identity as well as colour (SP circle, TS square; other series o, s, D, ^ by position).
 COL = {"SP": "#B2182B", "TS": "#0072B2",                                                   # models: SP deep red, TS blue, in EVERY figure
        "Henderson": "#8c8c8c", "TS_herpRF": "#56B4E9",                                     # validation figure only (TS variants: grey / light blue)
-       "SP 6 levels": "#E3828C", "SP background": "#8c8c8c", "SP matched voxels": "#E3828C", # SP-control figure only (SP variants: light red / grey)
+       "SP 6 levels": "#67001F", "SP background": "#8c8c8c", "SP matched voxels": "#E3828C", # SP-control figure only (SP variants: light red / grey)
        "SP zeroMean": "#E3828C", "SP equalStd": "#8c8c8c"}                                   # normalization figure only
 MARK = {"SP": "o", "TS": "s"}                                   # other series: o, s, ^, D by position
 LABEL = {"SP": "Steerable pyramid (SP), 18 predictors", "TS": "Texture statistics (TS), 58 predictors"}   # legends: words a new reader understands
@@ -271,6 +271,19 @@ def _fig_legend(fig, models, colors, labels, y=1.0):
     fig.legend(handles, [labels[m] for m in models], loc="lower center", ncol=len(models),
                bbox_to_anchor=(0.5, y), fontsize=9, handlelength=1.8, columnspacing=1.6)
 
+def model_base(m):
+    """Base model of a series name ('TS…' -> TS, everything else -> SP)."""
+    return "TS" if str(m).startswith("TS") else "SP"
+
+def model_ramp(m):
+    """Region shades of a model colour: V1 darkest -> hV4 lightest (as in Fig. S4)."""
+    c = np.array(mpl.colors.to_rgb(COL[model_base(m)])); k, w = np.zeros(3), np.ones(3)
+    return {"V1": mpl.colors.to_hex(0.65 * c + 0.35 * k), "V2": mpl.colors.to_hex(c),
+            "V3": mpl.colors.to_hex(0.75 * c + 0.25 * w), "hV4": mpl.colors.to_hex(0.5 * c + 0.5 * w)}
+
+def _cmap_grey_diag(name="viridis"):
+    cm = mpl.colormaps[name].copy(); cm.set_bad("#d9d9d9"); return cm          # diagonal (NaN) in grey, as in Fig. 2
+
 def _lag_axes(ax, title=None, ylabel=None):
     ax.set_xlim(0.5, NSESS - 0.5); ax.set_xticks([1, 10, 20, 29])
     ax.yaxis.set_major_locator(MaxNLocator(4))
@@ -376,12 +389,12 @@ def _drift_stats(get, models, key, sign):
         for (roi, r), qq in zip(res.items(), q): st[(m, roi)] = dict(r, q=qq)
     return st
 
-def _matrix_panel(ax, Gs, title, cbar_label, axis_labels=True):
+def _matrix_panel(ax, Gs, title, cbar_label, axis_labels=True, names=("session", "session")):
     M = np.nanmean(Gs, 0).astype(float); np.fill_diagonal(M, np.nan)
     lo, hi = np.nanpercentile(M, [2, 98])
-    im = ax.imshow(M, cmap="viridis", vmin=lo, vmax=hi, interpolation="nearest")
+    im = ax.imshow(M, cmap=_cmap_grey_diag(), vmin=lo, vmax=hi, interpolation="nearest")
     ax.set_xticks([0, 29]); ax.set_xticklabels([1, 30]); ax.set_yticks([0, 29]); ax.set_yticklabels([1, 30])
-    if axis_labels: ax.set_xlabel("session", labelpad=1); ax.set_ylabel("session", labelpad=1)
+    if axis_labels: ax.set_xlabel(names[0], labelpad=1); ax.set_ylabel(names[1], labelpad=1)
     ax.set_title(f"{title}\n{cbar_label}", fontsize=9.5, linespacing=1.2)
     for sp_ in ax.spines.values(): sp_.set_visible(False)
     cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04); cb.ax.tick_params(labelsize=8, width=0.5, length=2)
@@ -395,16 +408,18 @@ def _delta_panel(ax, get, model, key, title, ylabel):
         if Gs is None: continue
         C = np.array([lag_curve(G) for G in Gs]); C = C - C[:, :1]          # change from lag 1, per subject
         mu, se = np.nanmean(C, 0), sem(C); x = np.arange(1, NSESS)
-        ax.fill_between(x, mu - se, mu + se, color=ROI_COL[roi], alpha=0.15, lw=0)
-        ax.plot(x, mu, color=ROI_COL[roi], lw=1.3, label=roi)
+        cr = model_ramp(model)[roi]                                         # region shade of the model colour
+        ax.fill_between(x, mu - se, mu + se, color=cr, alpha=0.15, lw=0)
+        ax.plot(x, mu, color=cr, lw=1.3, label=roi)
         rows += [dict(model=model, measure=key, roi=roi, lag=int(l), delta_mean=m_, delta_sem=s_) for l, m_, s_ in zip(x, mu, se)]
     ax.axhline(0, color="#999999", lw=0.5, zorder=0)
     _lag_axes(ax, title=title, ylabel=ylabel); ax.set_xlabel("session lag", labelpad=1)
     return rows
 
-def _roi_compare_panel(ax, st, series, colors, labels, ylabel="drift strength", star_y=None):
+def _roi_compare_panel(ax, st, series, colors, labels, ylabel="drift strength (r with lag)", star_y=None):
     """Poster style: mean ± SEM per ROI, connected across ROIs; faint dots = subjects; stars = FDR-corrected group test."""
-    k = len(series); off = np.linspace(-0.16, 0.16, k) if k > 1 else [0.0]; xs = np.arange(len(ROIS))
+    k = len(series); off = np.linspace(-0.16, 0.16, k) if k <= 2 else np.linspace(-0.27, 0.27, k); xs = np.arange(len(ROIS))
+    if k == 1: off = [0.0]
     mk = {m: MARK.get(m, "osD^v"[j % 5]) if k <= 2 else "osD^v"[j % 5] for j, m in enumerate(series)}
     rows, tops = [], []
     for j, m in enumerate(series):
@@ -419,26 +434,27 @@ def _roi_compare_panel(ax, st, series, colors, labels, ylabel="drift strength", 
                              **{f"S{SUBJECTS[si]}": vv for si, vv in enumerate(v)}))
         ax.errorbar(xs + off[j], mu, yerr=se, color=colors[m], lw=1.4, marker=mk[m], ms=4.5, capsize=0, elinewidth=1.1,
                     label=labels.get(m, m), zorder=3)
-    # significance: one row of stars per series above the data, in the series colour (no overlap between series)
+    # significance: one row per series above the data; stars in dark text, each row keyed by the series' own marker (colour only on marks)
     lo, hi = ax.get_ylim(); hi = max(hi, max(tops) if tops else hi)
-    band = 0.13 * (hi - lo); ax.set_ylim(lo, hi + band * k)
+    band = 0.12 * (hi - lo); ax.set_ylim(lo, hi + band * (k + 0.3))
     for j, m in enumerate(series):
-        y = hi + band * (k - j - 0.5)
+        y = hi + band * (k - j - 0.35)
+        ax.plot(-0.62, y, mk[m], ms=4, color=colors[m], clip_on=False, zorder=4)
         for i, r in enumerate(ROIS):
             if (m, r) in st:
                 q = st[(m, r)]["q"]
-                ax.text(xs[i], y, stars(q) if q < 0.05 else "ns", ha="center", va="center",
-                        fontsize=8.5 if q < 0.05 else 8, color=colors[m], fontweight="bold" if q < 0.05 else "normal")
+                ax.text(xs[i], y, stars(q), ha="center", va="center", fontsize=8 if k <= 2 else 7.5, color="#222222")
     ax.axhline(0, color="#999999", lw=0.5, zorder=0)
-    ax.set_xticks(xs); ax.set_xticklabels(ROIS); ax.set_xlim(-0.5, len(ROIS) - 0.5)
+    ax.set_xticks(xs); ax.set_xticklabels(ROIS); ax.set_xlim(-0.8, len(ROIS) - 0.5)
     ax.yaxis.set_major_locator(MaxNLocator(4)); ax.set_ylabel(ylabel); ax.ticklabel_format(axis="y", useOffset=False)
     return rows
 
-def figure_rows(name, rows_spec, get, caption, models=("SP", "TS"), colors=None, labels=None, meta_extra=None):
+def figure_rows(name, rows_spec, get, caption, models=("SP", "TS"), colors=None, labels=None, meta_extra=None,
+                title=None, mat_names=("session", "session")):
     """rows_spec: list of dict(title, key, sim (bool), mat_label, delta_label)."""
     colors = colors or COL; labels = labels or LABEL
     n = len(rows_spec); H = 2.25 * n + 0.7; fig = plt.figure(figsize=(W_FULL * 1.25, H))
-    gs = fig.add_gridspec(n, 8, width_ratios=[1, 0.3, 1, 0.9, 1.1, 1.1, 0.15, 1.3], wspace=0.45, hspace=1.0,
+    gs = fig.add_gridspec(n, 8, width_ratios=[1, 0.3, 1, 0.9, 1.1, 1.1, 0.15, 1.7], wspace=0.45, hspace=1.0,
                           left=0.07, right=0.99, top=1 - 0.95 / H, bottom=0.4 / H)
     COLS = [0, 2, 4, 5, 7]                                     # columns 1, 3 and 6 are spacers
     all_rows, stats_out = [], {}
@@ -448,7 +464,7 @@ def figure_rows(name, rows_spec, get, caption, models=("SP", "TS"), colors=None,
         axes = [fig.add_subplot(gs[i, j]) for j in COLS]
         for j, m in enumerate(models[:2]):
             Gs = get(m, spec["key"], "V1")
-            if Gs is not None: _matrix_panel(axes[j], Gs, f"{m}, V1", spec["mat_label"], axis_labels=(j == 0))
+            if Gs is not None: _matrix_panel(axes[j], Gs, f"{m}, V1", spec["mat_label"], axis_labels=(j == 0), names=mat_names)
             else: axes[j].axis("off")
         shared = []
         for j, m in enumerate(models[:2]):
@@ -462,11 +478,13 @@ def figure_rows(name, rows_spec, get, caption, models=("SP", "TS"), colors=None,
         for a in shared: a.ticklabel_format(axis="y", style="sci", scilimits=(-4, 4), useMathText=True)
         all_rows += [dict(r, measure=spec["title"]) for r in _roi_compare_panel(axes[4], st, list(models), colors, labels)]
         y_head = max(a.get_position().y1 for a in axes) + 0.36 / H
-        fig.text(0.01, y_head, f"{chr(65 + i) if n > 1 else ''}{'  ' if n > 1 else ''}{spec['title']}", fontsize=10.5, fontweight="bold", va="bottom")
-    h_roi = [plt.Line2D([], [], color=ROI_COL[r], lw=1.6) for r in ROIS]
-    h_mod = [plt.Line2D([], [], color=colors[m], lw=1.6, marker=MARK.get(m, "o"), ms=4.5) for m in models]
-    fig.legend(h_mod + h_roi, [labels.get(m, m) for m in models] + ROIS, loc="upper center", ncol=len(models) + 4,
-               bbox_to_anchor=(0.5, 1.0), fontsize=9, handlelength=1.8, columnspacing=1.4)
+        fig.text(0.01, y_head, spec["title"], fontsize=10.5, fontweight="bold", va="bottom")   # row title (no panel letters)
+    h, l = [], []
+    for r in ROIS:                                            # column-major: row 1 = SP shades, row 2 = TS shades
+        for m in models:
+            h.append(plt.Line2D([], [], color=model_ramp(m)[r], lw=1.6, marker=MARK.get(m, "o"), ms=4)); l.append(f"{m}, {r}")
+    fig.legend(h, l, loc="upper center", ncol=len(ROIS), bbox_to_anchor=(0.5, 0.0), fontsize=9, frameon=False, columnspacing=1.4)
+    if title: fig.suptitle(title, fontsize=12, fontweight="bold", y=1 + 0.05 / H)
     meta = dict(figure=name, layout="per row: mean session matrix V1 (SP, TS) | change from lag 1 by ROI (SP, TS) | drift strength per ROI",
                 drift="Pearson r(metric, session lag) over off-diagonal entries, sign so that positive = more drift; mean over subjects",
                 test="group permutation test, 1000 session orders identical for all subjects, one-sided; FDR-BH over 4 ROIs per model",
@@ -475,20 +493,21 @@ def figure_rows(name, rows_spec, get, caption, models=("SP", "TS"), colors=None,
     save_fig(fig, name, meta, all_rows); plt.show(); print("Caption draft:", caption)
     return stats_out
 
-def figure_series_grid(name, panels, series, colors, labels, caption, ncol=3, meta_extra=None):
+def figure_series_grid(name, panels, series, colors, labels, caption, ncol=3, meta_extra=None, title=None):
     """Drift strength per ROI for several series (conditions) side by side. panels: list of (title, get, key, sim)."""
     nrow = int(np.ceil(len(panels) / ncol)); fig, axs = plt.subplots(nrow, ncol, figsize=(W_FULL, 2.0 * nrow + 0.3), squeeze=False)
     all_rows, stats_out = [], {}
-    for ax, (title, get, key, sim) in zip(axs.ravel(), panels):
-        st = _drift_stats(get, series, key, -1.0 if sim else 1.0); stats_out[title] = st
-        all_rows += [dict(r, measure=title) for r in _roi_compare_panel(ax, st, series, colors, labels)]
-        ax.set_title(title, fontsize=9)
+    for ax, (ptitle, get, key, sim) in zip(axs.ravel(), panels):
+        st = _drift_stats(get, series, key, -1.0 if sim else 1.0); stats_out[ptitle] = st
+        all_rows += [dict(r, measure=ptitle) for r in _roi_compare_panel(ax, st, series, colors, labels)]
+        ax.set_title(ptitle, fontsize=9.5)
     for ax in axs.ravel()[len(panels):]: ax.axis("off")
     for ax in axs[:, 1:].ravel(): ax.set_ylabel("")
     h = [plt.Line2D([], [], color=colors[m], lw=1.6, marker=(MARK.get(m, "o") if len(series) <= 2 else "osD^v"[j % 5]), ms=4.5)
          for j, m in enumerate(series)]
-    fig.legend(h, [labels.get(m, m) for m in series], loc="lower center", ncol=len(series), bbox_to_anchor=(0.5, 1.0))
     plt.tight_layout()
+    fig.legend(h, [labels.get(m, m) for m in series], loc="upper center", ncol=min(len(series), 2), bbox_to_anchor=(0.5, 0.0), frameon=False)
+    if title: fig.suptitle(title, fontsize=12, fontweight="bold", y=1.04)
     meta = dict(figure=name, test="group permutation test (1000 session orders), FDR-BH over 4 ROIs per series",
                 stats={t: {f"{m} {r}": dict(mean=v["mean"], p=v["p"], q=v["q"]) for (m, r), v in st.items()} for t, st in stats_out.items()},
                 **(meta_extra or {}))
@@ -500,7 +519,7 @@ def sv_get(SV):   return lambda m, key, roi: SV.get((m, roi, key))
 def pop_get(P):   return lambda m, key, roi: P.get((m, key, roi))
 
 SV_ROWS = [dict(title="Cross-session cvR²", key="val_r2", sim=True, mat_label="median cvR²", delta_label="Δ cvR² from lag 1"),
-           dict(title="Cross-session Pearson r", key="val_cc", sim=True, mat_label="median r", delta_label="Δ r from lag 1")]
+           dict(title="Cross-session r", key="val_cc", sim=True, mat_label="median r", delta_label="Δ r from lag 1")]
 POP_ROWS = [dict(title="Population response similarity", key="Population response similarity", sim=True,
                  mat_label="similarity (r)", delta_label="Δ similarity from lag 1")]
 RDM_ROWS = [dict(title="RDM 1−r, compared with Spearman", key="RDM (1−r), Spearman", sim=True, mat_label="Spearman ρ", delta_label="Δ ρ from lag 1"),
@@ -514,20 +533,22 @@ def fig3_single_voxel(SV):
         "(median over voxels with NSD pRF R² > 0, mean over 8 subjects). (C, D) Change from lag 1 as a function of session lag, "
         "per ROI (mean ± SEM across subjects). (E) Drift strength per ROI (correlation with lag, positive = more drift); "
         "points, mean ± SEM; faint dots, subjects; stars, group permutation test, FDR-corrected across ROIs.",
-        meta_extra=dict(voxels="all ROI voxels with NSD pRF R2 > 0; median across voxels per session pair", betas="raw (single trials)"))
+        meta_extra=dict(voxels="all ROI voxels with NSD pRF R2 > 0; median across voxels per session pair", betas="raw (single trials)"),
+        title="Single-voxel drift in SP and TS", mat_names=("test session", "train session"))
 
 def fig4_population(P):
     return figure_rows("Fig4_population_SP_vs_TS", POP_ROWS, pop_get(P),
         "Population response drift. (A, B) Mean session × session population response similarity in V1 (correlation across voxels of "
         "the simulated responses to the same image, averaged over 100 images; mean over 8 subjects). (C, D) Change from lag 1 per ROI. "
         "(E) Drift strength per ROI, SP vs TS. TS: voxels with simulated responses > 100% signal change excluded.",
-        meta_extra=dict(voxels="all voxels; TS: |simulated response| > 100% excluded (exclAbs100)", images="100 simulated images"))
+        meta_extra=dict(voxels="all voxels; TS: |simulated response| > 100% excluded (exclAbs100)", images="100 simulated images"),
+        title="Population drift in SP and TS")
 
 def fig5_rdm(P):
     return figure_rows("Fig5_RDM_SP_vs_TS", RDM_ROWS, pop_get(P),
         "Representational geometry drift. Rows: the four RDM analyses (RDMs from 1−r or Euclidean distance; compared across sessions "
         "with Spearman correlation or RMSE). Columns as in Fig. 4. For RMSE, larger values mean more different RDMs, so drift is an increase.",
-        meta_extra=dict(voxels="all voxels; TS: exclAbs100"))
+        meta_extra=dict(voxels="all voxels; TS: exclAbs100"), title="Representational-geometry drift in SP and TS")
 
 def fig6_sp_controls(SV, SVm):
     """SP controls (single voxel): matched voxel count, 4 x 6 SF levels, images on a gray background."""
@@ -537,14 +558,13 @@ def fig6_sp_controls(SV, SVm):
             if ("SP", roi, k) in SVm: D[("SP matched voxels", roi, k)] = SVm[("SP", roi, k)]
     series = [m for m in ["SP", "SP matched voxels", "SP 6 levels", "SP background"] if any((m, r, "val_r2") in D for r in ROIS)]
     n = {m: max(len(D[(m, r, "val_r2")]) for r in ROIS if (m, r, "val_r2") in D) for m in series}
-    labels = {"SP": "SP 4 × 4 (18)", "SP matched voxels": "SP 4 × 4, matched voxel count", "SP 6 levels": "SP 4 × 6 (26)",
-              "SP background": "SP, gray background"}
-    labels = {m: f"{labels[m]} (n={n[m]})" for m in series}
+    labels = {"SP": "SP, as in the main analysis (18 predictors)", "SP matched voxels": "SP, matched voxel count across regions",
+              "SP 6 levels": "SP, 6 spatial-frequency levels (26 predictors)", "SP background": "SP, images on a gray background"}
     get = sv_get(D)
-    return figure_series_grid("Fig6_SP_controls", [("Cross-session cvR²", get, "val_r2", True), ("Cross-session Pearson r", get, "val_cc", True)],
+    return figure_series_grid("Fig6_SP_controls", [("Cross-session cvR²", get, "val_r2", True), ("Cross-session r", get, "val_cc", True)],
         series, COL, labels, "Single-voxel drift strength for the SP model and its controls: matched voxel count (every ROI subsampled to the "
         "subject's smallest ROI), six spatial-frequency levels, and images on a gray background. Mean ± SEM; faint dots, subjects; "
-        "stars, FDR-corrected group permutation test.", ncol=2)
+        "stars, FDR-corrected group permutation test.", ncol=2, title="Single-voxel drift in the SP control analyses")
 
 def fig7_normalization(SVn, Pn):
     """SP response normalization (raw, zeroMean, equalStd): single voxel, population and the four RDM analyses."""
@@ -556,7 +576,7 @@ def fig7_normalization(SVn, Pn):
     return figure_series_grid("Fig7_SP_normalization", panels, series, COL, labels,
         "Drift strength under response normalization (SP model). Removing each voxel's session mean abolishes single-voxel and population "
         "drift and the rank-based 1−r RDM drift; Euclidean RDMs are unchanged by mean removal by construction. Mean ± SEM; faint dots, "
-        "subjects; stars, FDR-corrected group permutation test.", ncol=3)
+        "subjects; stars, FDR-corrected group permutation test.", ncol=3, title="Drift under response normalization (SP)")
 
 def figS2_sp_matched(P, Pm):
     """Supplementary: SP population and RDM drift, all voxels vs matched voxel count."""
@@ -568,7 +588,8 @@ def figS2_sp_matched(P, Pm):
     panels = [("Population similarity", gp, "Population response similarity", True)] + \
              [(r["title"].replace(", compared with", " /"), gp, r["key"], r["sim"]) for r in RDM_ROWS]
     return figure_series_grid("FigS2_SP_matched_population_RDM", panels, series, COL, labels,
-        "SP population and RDM drift with all voxels and with every ROI subsampled to the subject's smallest ROI (one seeded draw).", ncol=3)
+        "SP population and RDM drift with all voxels and with every ROI subsampled to the subject's smallest ROI (one seeded draw).", ncol=3,
+        title="SP population and RDM drift with matched voxel count")
 
 
 # ==== Is there drift? One figure per measure x condition (per ROI), plus drift between ROIs ====
@@ -615,7 +636,7 @@ def _p_text(p, nperm):
     return f"p < {1 / (nperm + 1):.3f}" if p <= 1 / (nperm + 1) else f"p = {p:.3f}"
 
 def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condition_label=None, allow_rel_slope=False,
-                         axis_labels=("test session", "train session")):
+                         axis_labels=("test session", "train session"), level=None):
     """One figure: rows = ROIs (matrix | measure vs lag | permutation test); last row = drift between ROIs."""
     rois = [r for r in ROIS if get(model, key, r) is not None]
     if not rois: print(f"skip {name}: no data"); return None
@@ -623,7 +644,8 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
     fig = plt.figure(figsize=(W_FULL, H))
     gs = fig.add_gridspec(len(rois) + 1, 3, height_ratios=[1] * len(rois) + [1.35], width_ratios=[1, 1.15, 1.15],
                           wspace=0.85, hspace=0.75, left=0.1, right=0.97, top=1 - 1.0 / H, bottom=0.45 / H)
-    rows, stats, subj_r, subj_rel = [], {}, {}, {}
+    rows, stats, subj_r, subj_rel, perm_axes = [], {}, {}, {}, {}
+    mcol = COL[model_base(model)]                                            # model colour on the data marks
     for i, roi in enumerate(rois):
         Gs = np.asarray(get(model, key, roi), float); nsub = len(Gs)
         obs, null = subject_nulls(Gs, sign)
@@ -635,7 +657,7 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
         if allow_rel_slope: subj_rel[roi] = sign * np.array([relative_slope(G) for G in Gs])   # positive = drift (loss of similarity / growth of distance)
         # (a) matrix
         ax = fig.add_subplot(gs[i, 0]); M = Gs.mean(0); np.fill_diagonal(M, np.nan)
-        lo, hi = np.nanpercentile(M, [2, 98]); im = ax.imshow(M, cmap="viridis", vmin=lo, vmax=hi, interpolation="nearest")
+        lo, hi = np.nanpercentile(M, [2, 98]); im = ax.imshow(M, cmap=_cmap_grey_diag(), vmin=lo, vmax=hi, interpolation="nearest")
         ax.set_xticks([0, NSESS - 1]); ax.set_xticklabels([1, NSESS]); ax.set_yticks([0, NSESS - 1]); ax.set_yticklabels([1, NSESS])
         ax.set_xlabel(axis_labels[0], labelpad=0); ax.set_ylabel(axis_labels[1], labelpad=0)
         for sp_ in ax.spines.values(): sp_.set_visible(False)
@@ -647,25 +669,26 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
         ax = fig.add_subplot(gs[i, 1]); C = np.array([lag_curve(G) for G in Gs]); x = np.arange(1, NSESS)
         for c in C: ax.plot(x, c, color="#b5b5b5", lw=0.7, zorder=1)
         mu, se = C.mean(0), sem(C)
-        ax.fill_between(x, mu - se, mu + se, color=ROI_COL[roi], alpha=0.25, lw=0, zorder=2)
-        ax.plot(x, mu, color=ROI_COL[roi], lw=1.8, zorder=3)
+        ax.fill_between(x, mu - se, mu + se, color=mcol, alpha=0.25, lw=0, zorder=2)
+        ax.plot(x, mu, color=mcol, lw=1.8, zorder=3)
         _lag_axes(ax); ax.set_xlabel("session lag", labelpad=0)
         if i == 0: ax.set_title(f"{measure_label}\nvs session lag")
         rows += [dict(roi=roi, lag=int(l), mean=m_, sem=s_) for l, m_, s_ in zip(x, mu, se)]
         # (c) permutation test
         ax = fig.add_subplot(gs[i, 2])
         ax.hist(g_null, bins=30, color="#c8c8c8", edgecolor="none")
-        ax.axvline(g_obs, color=ROI_COL[roi], lw=2)
+        ax.axvline(g_obs, color=mcol, lw=2)
         ax.axvline(0, color="#999999", lw=0.5, zorder=0)
         ax.set_yticks([]); ax.spines["left"].set_visible(False)
         ax.set_xlabel("drift strength (mean r)", labelpad=0)
         lo_, hi_ = min(g_null.min(), g_obs, 0), max(g_null.max(), g_obs); pad = 0.08 * (hi_ - lo_)
         ax.set_xlim(lo_ - pad, hi_ + pad); ax.xaxis.set_major_locator(MaxNLocator(3))
-        res = f"r = {g_obs:.2f}, {_p_text(p, len(g_null))}, {stats[roi]['n_sig']}/{nsub} subj."
-        ax.set_title(("permutation test\n" if i == 0 else "") + res, fontsize=9 if i else 10)
+        perm_axes[roi] = (ax, i)                                             # title (q) set after the FDR correction
     # FDR across ROIs for the per-ROI tests
     q = fdr_bh([stats[r]["p"] for r in rois])
     for r, qq in zip(rois, q): stats[r]["q"] = qq
+    for r, (ax_, i_) in perm_axes.items():                                   # p only (FDR q); r and subject counts in the JSON
+        ax_.set_title(("permutation test\n" if i_ == 0 else "") + fmt_p(stats[r]["q"]), fontsize=10 if i_ == 0 else 9.5)
     # (d) drift between ROIs
     def _between(ax, vals, ylabel, title):
         V = np.column_stack([vals[r] for r in rois]); xs = np.arange(len(rois))
@@ -681,20 +704,18 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
             pp = [float(wilcoxon(V[ok, a], V[ok, b]).pvalue) for a, b in pairs]
             out["pairs"] = {f"{rois[a]} vs {rois[b]}": dict(p=p_, q=float(q_)) for (a, b), p_, q_ in zip(pairs, pp, fdr_bh(pp))}
             lo_, hi_ = ax.get_ylim(); ax.set_ylim(lo_, hi_ + 0.22 * (hi_ - lo_))
-            ax.text(0.03, 0.97, f"Friedman p = {out['friedman_p']:.2g}", transform=ax.transAxes, ha="left", va="top", fontsize=8.5)
+            ax.text(0.03, 0.97, f"p = {out['friedman_p']:.2g}", transform=ax.transAxes, ha="left", va="top", fontsize=8.5)
         return out
     if allow_rel_slope:
         sub = gs[len(rois), :].subgridspec(1, 2, wspace=0.45)
-        betw = dict(drift_r=_between(fig.add_subplot(sub[0]), subj_r, "drift strength (r)", "between ROIs: drift strength"),
+        betw = dict(drift_r=_between(fig.add_subplot(sub[0]), subj_r, "drift strength (r)", "Between regions: drift strength"),
                     rel_slope=_between(fig.add_subplot(sub[1]), {r: 100 * v for r, v in subj_rel.items()},
-                                       "% change per session", "between ROIs: relative slope"))
+                                       "% change per session", "Between regions: relative slope"))
     else:
         sub = gs[len(rois), :].subgridspec(1, 2, wspace=0.45, width_ratios=[1, 1])
-        betw = dict(drift_r=_between(fig.add_subplot(sub[0]), subj_r, "drift strength (r)", "between ROIs: drift strength"))
-        axn = fig.add_subplot(sub[1]); axn.axis("off")
-        axn.text(0, 0.5, "Relative slope not shown:\nthe measure can be ≤ 0, so a\nfraction of the lag-1 value\nis undefined.",
-                 fontsize=9, va="center", ha="left", color="#555555")
-    fig.suptitle(f"{condition_label or model}: {measure_label}", fontweight="bold", y=1 - 0.08 / H)
+        betw = dict(drift_r=_between(fig.add_subplot(sub[0]), subj_r, "drift strength (r)", "Between regions: drift strength"))
+        fig.add_subplot(sub[1]).axis("off")                                  # relative slope undefined when the measure can be <= 0 (see JSON note)
+    fig.suptitle(f"{level + ', ' if level else ''}{condition_label or model}: {measure_label}", fontsize=12, fontweight="bold", y=1 - 0.08 / H)
     meta = dict(figure=name, model=model, measure=key, condition=condition_label,
                 drift="per subject: Pearson r between the off-diagonal session x session entries and session lag, sign so positive = more drift; group = mean over subjects",
                 test="one-sided session-order permutation test, 1000 orders identical for all subjects, p = (k+1)/(N+1); FDR-BH across ROIs; subject counts use the same test per subject",
@@ -710,11 +731,12 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
 
 # ---- conditions shown with the per-ROI layout (same list for single voxel, population and RDM) ----
 # (file tag, model key in the data dict, label, main figure?)  TS matched voxels is not used (SP-only control, decision #58).
-CONDITIONS = [("SP_raw", "SP", "SP, raw", True), ("TS_raw", "TS", "TS k1, raw", True),
-              ("SP_zeroMean", "SP zeroMean", "SP, zeroMean", False), ("SP_equalStd", "SP equalStd", "SP, equalStd", False),
+CONDITIONS = [("SP_raw", "SP", "SP", True), ("TS_raw", "TS", "TS", True),
+              ("SP_zeroMean", "SP zeroMean", "SP, session mean removed", False), ("SP_equalStd", "SP equalStd", "SP, variance equalized", False),
               ("SP_background", "SP background", "SP, gray background", False),
               ("SP_matched", "SP matched voxels", "SP, matched voxel count", False),
-              ("SP_6levels", "SP 6 levels", "SP, 4 × 6 SF levels", False)]
+              ("SP_6levels", "SP 6 levels", "SP, 6 spatial-frequency levels", False)]
+LEVEL = {"SV": "Single-voxel drift", "POP": "Population drift", "RDM": "Representational-geometry drift"}
 
 # measures: (file tag, key, label, sign (+1: drift = increase), relative slope allowed?)
 SV_MEASURES = [("cvR2", "val_r2", "cross-session cvR²", -1.0, False), ("pearson", "val_cc", "cross-session r", -1.0, True)]
@@ -746,7 +768,8 @@ def run_drift_figures(prefix, get, measures, main=True, only=None, axis_labels=(
     for tag, model, label, is_main in CONDITIONS:
         if is_main != main or (only and tag not in only): continue
         for mtag, key, mlab, sign, rel in measures:
-            out[(tag, mtag)] = figure_drift_per_roi(f"{prefix}_{tag}_{mtag}", get, model, key, mlab, sign, label, rel, axis_labels)
+            out[(tag, mtag)] = figure_drift_per_roi(f"{prefix}_{tag}_{mtag}", get, model, key, mlab, sign, label, rel, axis_labels,
+                                                    level=LEVEL.get(prefix))
     return out
 
 
