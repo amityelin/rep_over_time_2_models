@@ -769,8 +769,8 @@ def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
             if j == 0: ax.set_ylabel(ylab)
             ax.set_xlabel(xlab, labelpad=0)
     h = [plt.Line2D([], [], color=COL[m], marker=MARK.get(m, "o"), ms=4, lw=1.4) for m in models]
-    fig.legend(h, [LABEL.get(m, m) for m in models], loc="lower center", ncol=len(models), bbox_to_anchor=(0.5, 1.0))
-    plt.tight_layout()
+    fig.legend(h, [LABEL.get(m, m) for m in models], loc="lower center", ncol=len(models), bbox_to_anchor=(0.5, 1.0), frameon=False)
+    plt.tight_layout(); fig.suptitle("Does measurement quality change across the year?", y=1.06, fontsize=12, fontweight="bold")
     meta = dict(figure=name, test="per subject r(value, session number), mean over subjects; two-sided session-order permutation test (1000)",
                 stats=stats_, note="Roth & Merriam (2023) Fig. 1E: no trend in adjacent-session performance = stable measurement quality")
     save_fig(fig, name, meta, rows); plt.show()
