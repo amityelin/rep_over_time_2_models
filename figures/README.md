@@ -5,6 +5,7 @@ statistics, loaders and saving are identical everywhere. Open a notebook in Cola
 
 | Notebook | Section | Figures |
 |---|---|---|
+| `F0_check_inputs` | — | which input files exist, and which notebook makes any that are missing |
 | `F1_methods` | Methods | Fig. 1 SP vs TS pipeline; S7 SP controls (SF levels, background); S8 TS higher-order PCs |
 | `F2_model_validation` | Results | Fig. 2 whole-data R², SP vs TS; S1 check against Henderson et al. (2023) |
 | `F3_voxel_quality` | Results | S3 voxel quality by ROI; S4–S6 voxel quality and SP vs TS; adjacent-session fit (Roth & Merriam Fig. 1E) |

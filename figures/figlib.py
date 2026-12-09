@@ -799,3 +799,40 @@ def figure_lag1(name, get, measures, models=("SP", "TS")):
     fig.legend(h, [LABEL.get(m, m) for m in models], loc="lower center", ncol=len(models), bbox_to_anchor=(0.5, 1.0))
     save_fig(fig, name, dict(figure=name, test="paired Wilcoxon SP vs TS per ROI (8 subjects), FDR-BH over ROIs", stats=stats_), rows); plt.show()
     return stats_
+
+
+# ==== Which inputs exist? (run before making figures) ====
+def check_inputs():
+    """Count, for every input the figure notebooks read, how many of the 32 subject x ROI files exist,
+    and name the notebook that makes any that are missing."""
+    def count(paths):
+        paths = list(paths); return sum(os.path.exists(p) for p in paths), len(paths)
+    def globcount(pats):
+        pats = list(pats); return sum(bool(glob.glob(p)) for p in pats), len(pats)
+    SR = [(s, r) for s in SUBJECTS for r in ROIS]
+    rows = []
+    def add(level, cond, nm, maker):
+        rows.append((level, cond, nm[0], nm[1], "ok" if nm[0] == nm[1] else ("MISSING all" if nm[0] == 0 else "partial"), maker))
+    sv = lambda folder, z: count((folder + f"regressPrfSplit_session_v{SP_VREG[r]}_sub{s}{z}.pkl") for s, r in SR)
+    add("single voxel", "SP raw", sv(SP_SESS, ""), "SP 2/3 (session-wise regression)")
+    add("single voxel", "SP zeroMean", sv(SP_SESS, "_zeroMean"), "SP 2/3, to_zscore=2")
+    add("single voxel", "SP equalStd", sv(SP_SESS, "_equalStd"), "SP 2/3, to_zscore=3")
+    add("single voxel", "SP background", sv(SP_SESS_BG, ""), "SP 2/3, 256_with_background")
+    add("single voxel", "SP 6 levels", sv(SP_SESS_6LEV, ""), "SP 2/3, 256_no_background_6levels")
+    add("single voxel", "TS k1", globcount(FITS + f"S{s:02d}/FAST_CROSS_SESSION/S{s:02d}_{r}_texture_pyramid_OLS_4ori_4sf_"
+                                           f"pcaHL_HendersonGroups_{r}_{TS_TAG}_use_nsd_grid5_pRFs_*cross_session.h5py" for s, r in SR),
+        "TS run/fit_cross_session_k1.sh")
+    tag = POP_MEASURES["Population response similarity"][0]
+    pop = lambda model, match, z="", folder=None: count(_pop_file(model, s, r, tag, match, z, folder)[0] for s, r in SR)
+    add("population/RDM", "SP raw", pop("SP", False), "SP 6 (256_no_background, to_zscore=0)")
+    add("population/RDM", "SP zeroMean", pop("SP", False, "_zeroMean"), "SP 6, to_zscore=2")
+    add("population/RDM", "SP equalStd", pop("SP", False, "_equalStd"), "SP 6, to_zscore=3")
+    add("population/RDM", "SP matched voxels", pop("SP", True), "SP 6, MATCH_VOX=True")
+    add("population/RDM", "SP background", pop("SP", False, "", SP_SESS_BG), "SP 5 then 6, 256_with_background")
+    add("population/RDM", "SP 6 levels", pop("SP", False, "", SP_SESS_6LEV), "SP 5 then 6, 256_no_background_6levels")
+    add("population/RDM", "TS k1", pop("TS", False), "TS save_perm_pop_TS")
+    pv = "/content/drive/MyDrive/V1_Drift/plots/single_voxel_roth_style/voxel_quality_cache_v2.pkl"
+    add("voxel quality", "per-voxel cache (F3 S5-S6)", (int(os.path.exists(pv)), 1), "analysis/single_voxel_drift_roth_style, voxel-quality section")
+    df = pd.DataFrame(rows, columns=["level", "condition", "found", "expected", "status", "made by"])
+    print(df.to_string(index=False))
+    return df
