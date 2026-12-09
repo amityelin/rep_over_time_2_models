@@ -101,9 +101,10 @@ def save_fig(fig, name, meta, rows):
     fig.savefig(OUT + name + ".png", bbox_inches="tight"); fig.savefig(OUT + name + ".pdf", bbox_inches="tight")
     if rows:
         keys = list(dict.fromkeys(k for r in rows for k in r))          # union of columns (rows of different panels)
-        with open(OUT + name + ".csv", "w") as f:
-            f.write(",".join(keys) + "\n")
-            for r in rows: f.write(",".join(str(r.get(k, "")) for k in keys) + "\n")
+        import csv                                                       # quoted fields: model names contain commas
+        with open(OUT + name + ".csv", "w", newline="") as f:
+            w = csv.writer(f); w.writerow(keys)
+            for r in rows: w.writerow([r.get(k, "") for k in keys])
     meta = dict(meta, created=time.strftime("%Y-%m-%d %H:%M"), subjects=SUBJECTS, rois=ROIS)
     with open(OUT + name + ".json", "w") as f: json.dump(meta, f, indent=1, default=str)
     print("saved:", OUT + name + ".{png,pdf,csv,json}")
