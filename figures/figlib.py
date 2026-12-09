@@ -765,8 +765,8 @@ def trend_test(Gs, extract, x):
 def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
     """Rows: cvR2 adjacent sessions, Pearson r adjacent sessions, within-session R2 (in-sample); columns: ROIs.
     A decline with session number would mean measurement quality changed across the year."""
-    ROWS_ = [("val_r2", _adjacent, "cvR², adjacent sessions", "session pair"),
-             ("val_cc", _adjacent, "r, adjacent sessions", "session pair"),
+    ROWS_ = [("val_r2", _adjacent, "cvR², adjacent sessions", "session"),
+             ("val_cc", _adjacent, "r, adjacent sessions", "session"),
              ("val_r2", np.diag, "R², same session (in-sample)", "session")]
     fig, axs = plt.subplots(len(ROWS_), len(ROIS), figsize=(W_FULL * 1.25, 2.1 * len(ROWS_) + 0.5), squeeze=False, sharey="row")   # same y range per row
     rows, stats_ = [], {}
@@ -783,8 +783,8 @@ def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
                 ax.plot(x + 1, mu, color=COL[m], marker=MARK.get(m, "o"), ms=2.5, lw=1.3, label=LABEL.get(m, m))
                 ax.text(x[-1] + 1.8, mu[-1], stars(p_), ha="left", va="center", fontsize=8, color="#222222")   # trend significance at the line end; r and p in the JSON
                 rows += [dict(model=m, roi=roi, measure=ylab, session=int(xx + 1), mean=a, sem=b) for xx, a, b in zip(x, mu, se)]
-            ax.yaxis.set_major_locator(MaxNLocator(4)); ax.set_xticks([1, 10, 20, 30]); ax.set_xlim(0, 35)
-            ax.spines["bottom"].set_bounds(1, 30)
+            ax.yaxis.set_major_locator(MaxNLocator(4)); n_ = V.shape[1]; ax.set_xticks([1, 10, 20, n_]); ax.set_xlim(0, 35)   # adjacent rows: 29 pairs, as in Roth & Merriam Fig. 1E
+            ax.spines["bottom"].set_bounds(1, n_)
             xlab_ = xlab
             if i == 0: ax.set_title(roi)
             if j == 0: ax.set_ylabel(ylab)
