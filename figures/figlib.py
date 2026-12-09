@@ -287,6 +287,10 @@ def _curve(ax, Gs, color, label):
 def _panel_label(ax, s):
     ax.text(-0.16, 1.06, s, transform=ax.transAxes, fontsize=10, fontweight="bold", va="bottom")
 
+def fmt_p(p, n_perm=1000):
+    """'p ≤ 0.001' at the permutation floor 1/(N+1), otherwise 'p = x'."""
+    return f"p ≤ {1 / (n_perm + 1):.3f}" if np.isfinite(p) and p <= 1 / (n_perm + 1) + 1e-12 else f"p = {p:.2g}"
+
 def _sig_text(ax, x, y, txt):
     ax.text(x, y, txt, ha="center", va="bottom", fontsize=8.5, color="#222222")
 
@@ -743,8 +747,8 @@ def trend_test(Gs, extract, x):
 def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
     """Rows: cvR2 adjacent sessions, Pearson r adjacent sessions, within-session R2 (in-sample); columns: ROIs.
     A decline with session number would mean measurement quality changed across the year."""
-    ROWS_ = [("val_r2", _adjacent, "cvR², adjacent sessions", "earlier session"),
-             ("val_cc", _adjacent, "r, adjacent sessions", "earlier session"),
+    ROWS_ = [("val_r2", _adjacent, "cvR², adjacent sessions", "session pair (i, i+1)"),
+             ("val_cc", _adjacent, "r, adjacent sessions", "session pair (i, i+1)"),
              ("val_r2", np.diag, "R², same session (in-sample)", "session")]
     fig, axs = plt.subplots(len(ROWS_), len(ROIS), figsize=(W_FULL * 1.25, 2.1 * len(ROWS_) + 0.5), squeeze=False)
     rows, stats_ = [], {}
@@ -759,7 +763,7 @@ def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
                 mu, se = V.mean(0), sem(V)
                 ax.fill_between(x + 1, mu - se, mu + se, color=COL[m], alpha=0.2, lw=0)
                 ax.plot(x + 1, mu, color=COL[m], marker=MARK.get(m, "o"), ms=2.5, lw=1.3, label=LABEL.get(m, m))
-                txt.append((m, f"{m}: r = {r_:+.2f}, p = {p_:.2g}"))
+                txt.append((m, f"{m}: r = {r_:+.2f}, {fmt_p(p_)}"))
                 rows += [dict(model=m, roi=roi, measure=ylab, session=int(xx + 1), mean=a, sem=b) for xx, a, b in zip(x, mu, se)]
             for t_i, (m, t) in enumerate(txt):
                 ax.text(0.03, 0.97 - 0.13 * t_i, t, transform=ax.transAxes, ha="left", va="top", fontsize=8, color="#222222")   # model colour only on the data, not on text
@@ -770,7 +774,7 @@ def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
             ax.set_xlabel(xlab, labelpad=0)
     h = [plt.Line2D([], [], color=COL[m], marker=MARK.get(m, "o"), ms=4, lw=1.4) for m in models]
     fig.legend(h, [LABEL.get(m, m) for m in models], loc="lower center", ncol=len(models), bbox_to_anchor=(0.5, 1.0), frameon=False)
-    plt.tight_layout(); fig.suptitle("Does measurement quality change across the year?", y=1.06, fontsize=12, fontweight="bold")
+    plt.tight_layout(); fig.suptitle("Does measurement quality change across sessions?", y=1.06, fontsize=12, fontweight="bold")
     meta = dict(figure=name, test="per subject r(value, session number), mean over subjects; two-sided session-order permutation test (1000)",
                 stats=stats_, note="Roth & Merriam (2023) Fig. 1E: no trend in adjacent-session performance = stable measurement quality")
     save_fig(fig, name, meta, rows); plt.show()
