@@ -755,10 +755,10 @@ def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
                 mu, se = V.mean(0), sem(V)
                 ax.fill_between(x + 1, mu - se, mu + se, color=COL[m], alpha=0.2, lw=0)
                 ax.plot(x + 1, mu, color=COL[m], marker=MARK.get(m, "o"), ms=2.5, lw=1.3, label=LABEL.get(m, m))
-                txt.append((m, f"r = {r_:+.2f}, p = {p_:.2g}"))
+                txt.append((m, f"{m}: r = {r_:+.2f}, p = {p_:.2g}"))
                 rows += [dict(model=m, roi=roi, measure=ylab, session=int(xx + 1), mean=a, sem=b) for xx, a, b in zip(x, mu, se)]
             for t_i, (m, t) in enumerate(txt):
-                ax.text(0.03, 0.97 - 0.13 * t_i, t, transform=ax.transAxes, ha="left", va="top", fontsize=8, color=COL[m])
+                ax.text(0.03, 0.97 - 0.13 * t_i, t, transform=ax.transAxes, ha="left", va="top", fontsize=8, color="#222222")   # model colour only on the data, not on text
             lo, hi = ax.get_ylim(); ax.set_ylim(lo, hi + 0.35 * (hi - lo))
             ax.yaxis.set_major_locator(MaxNLocator(4)); ax.set_xticks([1, 10, 20, 30])
             if i == 0: ax.set_title(roi)
