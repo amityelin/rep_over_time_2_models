@@ -45,10 +45,10 @@ SP_POP_ZSTR = ""                                              # normalization us
 # ---- style: one colour per model, used in every figure (validated palette, CVD-safe) ----
 # Neutral palette: SP black, TS blue; controls and references in greys and lighter blues.
 # Markers carry identity as well as colour (SP circle, TS square; other series o, s, D, ^ by position).
-COL = {"SP": "#1a1a1a", "TS": "#2f6db3",                                                   # models
-       "Henderson": "#8c8c8c", "TS_herpRF": "#7fb0da",                                     # validation figure only
-       "SP 6 levels": "#5b8fc7", "SP background": "#8c8c8c", "SP matched voxels": "#7fb0da", # SP-control figure only (SP 4x4 stays black)
-       "SP zeroMean": "#5b8fc7", "SP equalStd": "#8c8c8c"}                                   # normalization figure only
+COL = {"SP": "#b8322a", "TS": "#2f6db3",                                                   # models: SP red, TS blue, in every figure
+       "Henderson": "#8c8c8c", "TS_herpRF": "#7fb0da",                                     # validation figure only (TS variants: blue / grey)
+       "SP 6 levels": "#e07b73", "SP background": "#8c8c8c", "SP matched voxels": "#f0b3ad", # SP-control figure only (SP variants: red shades / grey)
+       "SP zeroMean": "#e07b73", "SP equalStd": "#8c8c8c"}                                   # normalization figure only
 MARK = {"SP": "o", "TS": "s"}                                   # other series: o, s, ^, D by position
 LABEL = {"SP": "SP (4 ori × 4 SF, 18)", "TS": "TS (k1, 58)"}
 mpl.rcParams.update({
