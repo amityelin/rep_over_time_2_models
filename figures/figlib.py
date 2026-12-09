@@ -781,18 +781,21 @@ def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
                 mu, se = V.mean(0), sem(V)
                 ax.fill_between(x + 1, mu - se, mu + se, color=COL[m], alpha=0.2, lw=0)
                 ax.plot(x + 1, mu, color=COL[m], marker=MARK.get(m, "o"), ms=2.5, lw=1.3, label=LABEL.get(m, m))
-                txt.append((m, f"{m}: r = {r_:+.2f}, {fmt_p(p_)}"))
+                txt.append((m, f"{m}: {fmt_p(p_)}"))                 # r (direction) in the JSON / caption
                 rows += [dict(model=m, roi=roi, measure=ylab, session=int(xx + 1), mean=a, sem=b) for xx, a, b in zip(x, mu, se)]
             for t_i, (m, t) in enumerate(txt):
                 ax.text(0.03, 0.97 - 0.13 * t_i, t, transform=ax.transAxes, ha="left", va="top", fontsize=8, color="#222222")   # model colour only on the data, not on text
             lo, hi = ax.get_ylim(); ax.set_ylim(lo, hi + 0.35 * (hi - lo))
             ax.yaxis.set_major_locator(MaxNLocator(4)); ax.set_xticks([1, 10, 20, 30])
+            if i == 0: xlab_ = ""
+            else: xlab_ = xlab
             if i == 0: ax.set_title(roi)
             if j == 0: ax.set_ylabel(ylab)
-            ax.set_xlabel(xlab, labelpad=0)
+            ax.set_xlabel(xlab_, labelpad=0)
     h = [plt.Line2D([], [], color=COL[m], marker=MARK.get(m, "o"), ms=4, lw=1.4) for m in models]
-    fig.legend(h, [LABEL.get(m, m) for m in models], loc="lower center", ncol=len(models), bbox_to_anchor=(0.5, 1.0), frameon=False)
-    plt.tight_layout(); fig.suptitle("Does measurement quality change across sessions?", y=1.06, fontsize=12, fontweight="bold")
+    plt.tight_layout()
+    fig.legend(h, [LABEL.get(m, m) for m in models], loc="upper center", ncol=len(models), bbox_to_anchor=(0.5, 0.0), frameon=False)
+    fig.suptitle("Model fit between adjacent sessions, across the experiment", y=1.03, fontsize=12, fontweight="bold")
     meta = dict(figure=name, test="per subject r(value, session number), mean over subjects; two-sided session-order permutation test (1000)",
                 stats=stats_, note="Roth & Merriam (2023) Fig. 1E: no trend in adjacent-session performance = stable measurement quality")
     save_fig(fig, name, meta, rows); plt.show()
