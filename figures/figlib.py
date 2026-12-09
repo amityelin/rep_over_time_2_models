@@ -765,9 +765,9 @@ def trend_test(Gs, extract, x):
 def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
     """Rows: cvR2 adjacent sessions, Pearson r adjacent sessions, within-session R2 (in-sample); columns: ROIs.
     A decline with session number would mean measurement quality changed across the year."""
-    ROWS_ = [("val_r2", _adjacent, "cvR² (train i, test i+1)", "session"),
-             ("val_cc", _adjacent, "r (train i, test i+1)", "session"),
-             ("val_r2", np.diag, "R² (train and test i)", "session")]
+    ROWS_ = [("val_r2", _adjacent, "cvR², adjacent sessions", "session"),
+             ("val_cc", _adjacent, "r, adjacent sessions", "session"),
+             ("val_r2", np.diag, "R², within session", "session")]
     fig, axs = plt.subplots(len(ROWS_), len(ROIS), figsize=(W_FULL * 1.25, 2.1 * len(ROWS_) + 0.5), squeeze=False, sharey="row")   # same y range per row
     rows, stats_ = [], {}
     for i, (k, fx, ylab, xlab) in enumerate(ROWS_):
