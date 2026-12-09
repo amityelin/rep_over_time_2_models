@@ -291,7 +291,7 @@ def _sig_text(ax, x, y, txt):
 
 # ---------- Figure 2: whole-data validation R2, SP vs TS ----------
 def figure1(W):
-    fig, ax = plt.subplots(figsize=(W_FULL * 0.62, 2.6))
+    fig, ax = plt.subplots(figsize=(W_FULL * 0.8, 2.8))
     series = [("SP (18), NSD pRFs", COL["SP"], LABEL["SP"]), ("TS k1 (58), NSD pRFs", COL["TS"], LABEL["TS"])]
     xs = np.arange(4)
     pos = bars_with_subjects(ax, xs, [[W[m][:, ri] for ri in range(4)] for m, _, _ in series],
@@ -312,15 +312,14 @@ def figure1(W):
     top = np.nanmax([W[m] for m in W if not m.startswith("TS, H")]) * 1.06
     for ri in range(4): _sig_text(ax, xs[ri], top, stars(q[ri]) if np.isfinite(q[ri]) else "")
     ax.set_ylabel("validation R² (whole-data fit)"); ax.set_ylim(0, top * 1.12)
-    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.02), ncol=2, fontsize=8.5)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=3, fontsize=8.5, frameon=False, handlelength=1.6, columnspacing=1.0)
+    ax.set_title("Model fit on the whole dataset", fontsize=11, fontweight="bold", pad=8)
     meta = dict(figure="Whole-data validation R2, SP vs TS",
                 voxels="Henderson Fig. 3B rule: ROI voxels with noise ceiling > 0.01, category-ROI overlap removed; OLS voxels with R2 < -1 excluded",
                 fit="all sessions, averaged repetitions, validation on shared-1000 images, OLS, NSD pRFs (TS: aligned to grid 5)",
                 test="paired Wilcoxon TS vs SP per ROI across subjects, FDR-BH over 4 ROIs", q_TS_vs_SP=dict(zip(ROIS, q)))
     save_fig(fig, "Fig2_wholedata_SP_vs_TS", meta, rows); plt.show()
-    print("Caption draft: Validation R² of whole-data fits for the SP (blue) and TS k1 (orange) models with NSD pRFs. "
-          "Bars, mean across subjects; error bars, SEM; dots, subjects; dashed lines, Henderson et al. (2023) on the same voxels. "
-          "Stars, paired Wilcoxon TS vs SP, FDR-corrected across ROIs.")
+    print("TS vs SP, FDR q per ROI:", {r: round(float(v), 4) for r, v in zip(ROIS, q)})
 
 def figure1_validation(W):
     """Supplementary: implementation check against Henderson et al. (2023)."""
@@ -331,8 +330,11 @@ def figure1_validation(W):
               ("SP (18), NSD pRFs", COL["SP"], "This study, SP, NSD pRFs")]
     bars_with_subjects(ax, np.arange(4), [[W[m][:, ri] for ri in range(4)] for m, _, _ in series],
                        [c for _, c, _ in series], [l for _, _, l in series], width=0.2)
-    ax.set_ylabel("validation R² (whole-data fit)"); ax.legend(fontsize=8.5, loc="upper right")
-    rows = [dict(model=m, roi=roi, mean=np.nanmean(W[m][:, ri]), sem=sem(W[m][:, ri])) for m in W for ri, roi in enumerate(ROIS)]
+    ax.set_ylabel("validation R² (whole-data fit)"); ax.legend(fontsize=8.5, loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=2, frameon=False)
+    ax.set_title("Implementation check against Henderson et al. (2023)", fontsize=11, fontweight="bold", pad=8)
+    rows = [dict(model=m, roi=roi, mean=np.nanmean(W[m][:, ri]), sem=sem(W[m][:, ri]),
+                 **{f"S{s}": W[m][si, ri] for si, s in enumerate(SUBJECTS)}) for m in W for ri, roi in enumerate(ROIS)]
+    for m, _, _ in series: print(m, {roi: round(float(np.nanmean(W[m][:, ri])), 3) for ri, roi in enumerate(ROIS)})
     save_fig(fig, "FigS1_validation_Henderson", dict(figure="Implementation check against Henderson et al. (2023)"), rows); plt.show()
 
 
