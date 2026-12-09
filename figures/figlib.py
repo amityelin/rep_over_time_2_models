@@ -296,7 +296,7 @@ def _sig_text(ax, x, y, txt):
 
 # ---------- Figure 2: whole-data validation R2, SP vs TS ----------
 def figure1(W):
-    fig, ax = plt.subplots(figsize=(W_FULL * 0.8, 2.8))
+    fig, (ax, axg) = plt.subplots(1, 2, figsize=(W_FULL, 2.9), gridspec_kw=dict(width_ratios=[2, 1], wspace=0.35))
     series = [("SP (18), NSD pRFs", COL["SP"], LABEL["SP"]), ("TS k1 (58), NSD pRFs", COL["TS"], LABEL["TS"])]
     xs = np.arange(4)
     pos = bars_with_subjects(ax, xs, [[W[m][:, ri] for ri in range(4)] for m, _, _ in series],
@@ -319,12 +319,30 @@ def figure1(W):
     ax.set_ylabel("validation R² (whole-data fit)"); ax.set_ylim(0, top * 1.12)
     h_, l_ = ax.get_legend_handles_labels(); order = [l_.index(x) for x in [LABEL["SP"], LABEL["TS"], "Henderson et al. (2023), texture model, ridge regression (published)"] if x in l_]
     ax.legend([h_[i] for i in order], [l_[i] for i in order], loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=1, fontsize=8.5, frameon=False, handlelength=1.6)
-    ax.set_title("Model fit on the whole dataset", fontsize=11, fontweight="bold", pad=8)
+    ax.set_title("SP and TS", fontsize=9.5)
+    # right: TS with vs without its 9 higher-order predictors (same voxels and pRFs; only the higher-order PCs differ)
+    from scipy.stats import page_trend_test
+    C = 100 * (W["TS k1 (58), NSD pRFs"] - W["TS LL only (49), NSD pRFs"]) / W["TS LL only (49), NSD pRFs"]
+    bars_with_subjects(axg, np.arange(4), [[C[:, ri] for ri in range(4)]], [COL["TS"]], ["TS, higher-order gain"])
+    from scipy.stats import wilcoxon
+    pg_ = [wilcoxon(C[:, ri][np.isfinite(C[:, ri])]).pvalue for ri in range(4)]; qg = fdr_bh(pg_)
+    topg = np.nanmax(C) * 1.08
+    for ri in range(4): _sig_text(axg, ri, topg, stars(qg[ri]))
+    Ck = C[np.all(np.isfinite(C), 1)]; page_g = page_trend_test(Ck, predicted_ranks=[1, 2, 3, 4]).pvalue
+    axg.set_ylim(0, topg * 1.45); axg.set_ylabel("R² gain over lower-order\npredictors only (%)")
+    axg.text(0.04, 0.97, "p < 0.001" if page_g < 0.001 else f"p = {page_g:.2g}", transform=axg.transAxes, ha="left", va="top", fontsize=8)
+    axg.set_title("TS: higher-order gain", fontsize=9.5)
+    fig.tight_layout(); fig.suptitle("Model fit on the whole dataset", y=1.04, fontsize=12, fontweight="bold")
+    rows += [dict(model="TS higher-order gain (%)", roi=roi, mean=np.nanmean(C[:, ri]), sem=sem(C[:, ri]),
+                  **{f"S{s}": C[si, ri] for si, s in enumerate(SUBJECTS)}) for ri, roi in enumerate(ROIS)]
     meta = dict(figure="Whole-data validation R2, SP vs TS",
                 voxels="Henderson Fig. 3B rule: ROI voxels with noise ceiling > 0.01, category-ROI overlap removed; OLS voxels with R2 < -1 excluded",
                 fit="all sessions, averaged repetitions, validation on shared-1000 images, OLS, NSD pRFs (TS: aligned to grid 5)",
-                test="paired Wilcoxon TS vs SP per ROI across subjects, FDR-BH over 4 ROIs", q_TS_vs_SP=dict(zip(ROIS, q)))
-    save_fig(fig, "Fig2_wholedata_SP_vs_TS", meta, rows); plt.show()
+                test="paired Wilcoxon TS vs SP per ROI across subjects, FDR-BH over 4 ROIs", q_TS_vs_SP=dict(zip(ROIS, q)),
+                higher_order_gain=dict(definition="100 x (TS 58 - TS 49 lower-order only) / TS 49, same voxels and pRFs",
+                                       test="Wilcoxon vs 0 per ROI, FDR-BH; Page trend V1 < V2 < V3 < hV4", q=dict(zip(ROIS, qg)), page_p=page_g,
+                                       mean=dict(zip(ROIS, np.nanmean(C, 0)))))
+    save_fig(fig, "wholedata_fit_SP_TS_and_higher_order_gain", meta, rows); plt.show()
     print("TS vs SP, FDR q per ROI:", {r: round(float(v), 4) for r, v in zip(ROIS, q)})
 
 def figure1_validation(W):
