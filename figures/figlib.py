@@ -50,7 +50,7 @@ COL = {"SP": "#B2182B", "TS": "#0072B2",                                        
        "SP 6 levels": "#E3828C", "SP background": "#8c8c8c", "SP matched voxels": "#E3828C", # SP-control figure only (SP variants: light red / grey)
        "SP zeroMean": "#E3828C", "SP equalStd": "#8c8c8c"}                                   # normalization figure only
 MARK = {"SP": "o", "TS": "s"}                                   # other series: o, s, ^, D by position
-LABEL = {"SP": "SP (4 ori × 4 SF, 18)", "TS": "TS (k1, 58)"}
+LABEL = {"SP": "Steerable pyramid (SP), 18 predictors", "TS": "Texture statistics (TS), 58 predictors"}   # legends: words a new reader understands
 mpl.rcParams.update({
     # Text sizes for a 6.3-inch figure: nothing below 8 pt; titles bold.
     "font.family": "DejaVu Sans", "font.size": 9, "axes.titlesize": 10, "axes.titleweight": "bold",
@@ -300,7 +300,7 @@ def figure1(W):
     if her is not None and np.isfinite(her).any():                          # published reference, same voxels
         for ri in range(4):
             ax.plot([xs[ri] - 0.38, xs[ri] + 0.38], [np.nanmean(her[:, ri])] * 2, color="#222222", lw=1.0, ls=(0, (3, 2)), zorder=5)
-        ax.plot([], [], color="#222222", lw=1.0, ls=(0, (3, 2)), label="Henderson et al. (2023), TS")
+        ax.plot([], [], color="#222222", lw=1.0, ls=(0, (3, 2)), label="Henderson et al. (2023), texture model")
     rows, ps = [], []
     for ri, roi in enumerate(ROIS):
         a, b = W["TS k1 (58), NSD pRFs"][:, ri], W["SP (18), NSD pRFs"][:, ri]; ok = np.isfinite(a) & np.isfinite(b)
@@ -312,7 +312,8 @@ def figure1(W):
     top = np.nanmax([W[m] for m in W if not m.startswith("TS, H")]) * 1.06
     for ri in range(4): _sig_text(ax, xs[ri], top, stars(q[ri]) if np.isfinite(q[ri]) else "")
     ax.set_ylabel("validation R² (whole-data fit)"); ax.set_ylim(0, top * 1.12)
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=3, fontsize=8.5, frameon=False, handlelength=1.6, columnspacing=1.0)
+    h_, l_ = ax.get_legend_handles_labels(); order = [l_.index(x) for x in [LABEL["SP"], LABEL["TS"], "Henderson et al. (2023), texture model"] if x in l_]
+    ax.legend([h_[i] for i in order], [l_[i] for i in order], loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=1, fontsize=8.5, frameon=False, handlelength=1.6)
     ax.set_title("Model fit on the whole dataset", fontsize=11, fontweight="bold", pad=8)
     meta = dict(figure="Whole-data validation R2, SP vs TS",
                 voxels="Henderson Fig. 3B rule: ROI voxels with noise ceiling > 0.01, category-ROI overlap removed; OLS voxels with R2 < -1 excluded",
@@ -324,13 +325,13 @@ def figure1(W):
 def figure1_validation(W):
     """Supplementary: implementation check against Henderson et al. (2023)."""
     fig, ax = plt.subplots(figsize=(W_FULL * 0.75, 2.6))
-    series = [("Henderson et al. (2023), TS", COL["Henderson"], "Henderson et al. (2023), her pRFs"),
-              ("TS, Henderson pRFs (validation)", COL["TS_herpRF"], "This study, TS, Henderson pRFs"),
-              ("TS k1 (58), NSD pRFs", COL["TS"], "This study, TS k1, NSD pRFs"),
-              ("SP (18), NSD pRFs", COL["SP"], "This study, SP, NSD pRFs")]
+    series = [("Henderson et al. (2023), TS", COL["Henderson"], "Henderson et al. (2023): texture model, published fits"),
+              ("TS, Henderson pRFs (validation)", COL["TS_herpRF"], "This study: texture model, Henderson's pRFs"),
+              ("TS k1 (58), NSD pRFs", COL["TS"], "This study: texture statistics (TS), 58 predictors, NSD pRFs"),
+              ("SP (18), NSD pRFs", COL["SP"], "This study: steerable pyramid (SP), 18 predictors, NSD pRFs")]
     bars_with_subjects(ax, np.arange(4), [[W[m][:, ri] for ri in range(4)] for m, _, _ in series],
                        [c for _, c, _ in series], [l for _, _, l in series], width=0.2)
-    ax.set_ylabel("validation R² (whole-data fit)"); ax.legend(fontsize=8.5, loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=2, frameon=False)
+    ax.set_ylabel("validation R² (whole-data fit)"); ax.legend(fontsize=8.5, loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=1, frameon=False)
     ax.set_title("Implementation check against Henderson et al. (2023)", fontsize=11, fontweight="bold", pad=8)
     rows = [dict(model=m, roi=roi, mean=np.nanmean(W[m][:, ri]), sem=sem(W[m][:, ri]),
                  **{f"S{s}": W[m][si, ri] for si, s in enumerate(SUBJECTS)}) for m in W for ri, roi in enumerate(ROIS)]
