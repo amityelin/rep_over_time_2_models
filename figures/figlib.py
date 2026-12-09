@@ -803,17 +803,24 @@ def figure_lag1(name, get, measures, models=("SP", "TS")):
 
 
 # ==== Which inputs exist? (run before making figures) ====
+VOXEL_RULE_DATE = "2026-12-03"   # pRF R2 voxel rule committed to SP notebook 6 and TS save_perm_pop_TS
+
 def check_inputs():
     """Count, for every input the figure notebooks read, how many of the 32 subject x ROI files exist,
     and name the notebook that makes any that are missing."""
     def count(paths):
-        paths = list(paths); return sum(os.path.exists(p) for p in paths), len(paths)
+        paths = list(paths); have = [p for p in paths if os.path.exists(p)]
+        return len(have), len(paths), min((os.path.getmtime(p) for p in have), default=None)
     def globcount(pats):
-        pats = list(pats); return sum(bool(glob.glob(p)) for p in pats), len(pats)
+        pats = list(pats); have = [g[0] for g in (glob.glob(p) for p in pats) if g]
+        return len(have), len(pats), min((os.path.getmtime(p) for p in have), default=None)
     SR = [(s, r) for s in SUBJECTS for r in ROIS]
     rows = []
     def add(level, cond, nm, maker):
-        rows.append((level, cond, nm[0], nm[1], "ok" if nm[0] == nm[1] else ("MISSING all" if nm[0] == 0 else "partial"), maker))
+        old = time.strftime("%Y-%m-%d", time.localtime(nm[2])) if nm[2] else "-"
+        stale = level == "population/RDM" and nm[2] is not None and old < VOXEL_RULE_DATE
+        status = "ok" if nm[0] == nm[1] else ("MISSING all" if nm[0] == 0 else "partial")
+        rows.append((level, cond, nm[0], nm[1], status + (", RE-RUN (before voxel-rule fix)" if stale else ""), old, maker))
     sv = lambda folder, z: count((folder + f"regressPrfSplit_session_v{SP_VREG[r]}_sub{s}{z}.pkl") for s, r in SR)
     add("single voxel", "SP raw", sv(SP_SESS, ""), "SP 2/3 (session-wise regression)")
     add("single voxel", "SP zeroMean", sv(SP_SESS, "_zeroMean"), "SP 2/3, to_zscore=2")
@@ -833,7 +840,8 @@ def check_inputs():
     add("population/RDM", "SP 6 levels", pop("SP", False, "", SP_SESS_6LEV), "SP 5 then 6, 256_no_background_6levels")
     add("population/RDM", "TS k1", pop("TS", False), "TS save_perm_pop_TS")
     pv = "/content/drive/MyDrive/V1_Drift/plots/single_voxel_roth_style/voxel_quality_cache_v2.pkl"
-    add("voxel quality", "per-voxel cache (F3 S5-S6)", (int(os.path.exists(pv)), 1), "analysis/single_voxel_drift_roth_style, voxel-quality section")
-    df = pd.DataFrame(rows, columns=["level", "condition", "found", "expected", "status", "made by"])
+    add("voxel quality", "per-voxel cache (F3 S5-S6)", count([pv]), "analysis/single_voxel_drift_roth_style, voxel-quality section")
+    df = pd.DataFrame(rows, columns=["level", "condition", "found", "expected", "status", "oldest file", "made by"])
+    print(f"Population/RDM files must be newer than the voxel-rule fix ({VOXEL_RULE_DATE}: pRF R2 > 0 in SP notebook 6 and TS save_perm_pop_TS).")
     print(df.to_string(index=False))
     return df
