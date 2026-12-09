@@ -765,8 +765,8 @@ def trend_test(Gs, extract, x):
 def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
     """Rows: cvR2 adjacent sessions, Pearson r adjacent sessions, within-session R2 (in-sample); columns: ROIs.
     A decline with session number would mean measurement quality changed across the year."""
-    ROWS_ = [("val_r2", _adjacent, "cvR², adjacent sessions", "session pair (i, i+1)"),
-             ("val_cc", _adjacent, "r, adjacent sessions", "session pair (i, i+1)"),
+    ROWS_ = [("val_r2", _adjacent, "cvR², adjacent sessions", "session pair"),
+             ("val_cc", _adjacent, "r, adjacent sessions", "session pair"),
              ("val_r2", np.diag, "R², same session (in-sample)", "session")]
     fig, axs = plt.subplots(len(ROWS_), len(ROIS), figsize=(W_FULL * 1.25, 2.1 * len(ROWS_) + 0.5), squeeze=False)
     rows, stats_ = [], {}
@@ -781,14 +781,12 @@ def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
                 mu, se = V.mean(0), sem(V)
                 ax.fill_between(x + 1, mu - se, mu + se, color=COL[m], alpha=0.2, lw=0)
                 ax.plot(x + 1, mu, color=COL[m], marker=MARK.get(m, "o"), ms=2.5, lw=1.3, label=LABEL.get(m, m))
-                txt.append((m, f"{m}: {fmt_p(p_)}"))                 # r (direction) in the JSON / caption
+                ax.text(x[-1] + 1.8, mu[-1], stars(p_), ha="left", va="center", fontsize=8, color="#222222")   # trend significance at the line end; r and p in the JSON
                 rows += [dict(model=m, roi=roi, measure=ylab, session=int(xx + 1), mean=a, sem=b) for xx, a, b in zip(x, mu, se)]
-            for t_i, (m, t) in enumerate(txt):
-                ax.text(0.03, 0.97 - 0.13 * t_i, t, transform=ax.transAxes, ha="left", va="top", fontsize=8, color="#222222")   # model colour only on the data, not on text
-            lo, hi = ax.get_ylim(); ax.set_ylim(lo, hi + 0.35 * (hi - lo))
-            ax.yaxis.set_major_locator(MaxNLocator(4)); ax.set_xticks([1, 10, 20, 30])
-            if i == 0: xlab_ = ""
-            else: xlab_ = xlab
+            lo, hi = ax.get_ylim(); ax.set_ylim(lo, hi + 0.08 * (hi - lo))
+            ax.yaxis.set_major_locator(MaxNLocator(4)); ax.set_xticks([1, 10, 20, 30]); ax.set_xlim(0, 35)
+            ax.spines["bottom"].set_bounds(1, 30)
+            xlab_ = xlab
             if i == 0: ax.set_title(roi)
             if j == 0: ax.set_ylabel(ylab)
             ax.set_xlabel(xlab_, labelpad=0)
