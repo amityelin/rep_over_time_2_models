@@ -770,10 +770,10 @@ def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
              ("val_r2", np.diag, "R², within session", "session"),
              ("val_cc", np.diag, "r, within session", "session")]
     fig, axs = plt.subplots(len(ROWS_), len(ROIS), figsize=(W_FULL * 1.25, 2.1 * len(ROWS_) + 0.5), squeeze=False, sharey="row")   # same y range per row
-    rows, stats_ = [], {}
+    rows, stats_, marks = [], {}, {}
     for i, (k, fx, ylab, xlab) in enumerate(ROWS_):
         for j, roi in enumerate(ROIS):
-            ax = axs[i, j]; txt = []
+            ax = axs[i, j]
             for m in models:
                 Gs = SV.get((m, roi, k))
                 if Gs is None: continue
@@ -782,21 +782,26 @@ def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
                 mu, se = V.mean(0), sem(V)
                 ax.fill_between(x + 1, mu - se, mu + se, color=COL[m], alpha=0.2, lw=0)
                 ax.plot(x + 1, mu, color=COL[m], marker=MARK.get(m, "o"), ms=2.5, lw=1.3, label=LABEL.get(m, m))
-                ax.text(x[-1] + 1.8, mu[-1], stars(p_), ha="left", va="center", fontsize=8, color="#222222")   # trend significance at the line end; r and p in the JSON
+                marks.setdefault((i, m), []).append((ax, x[-1] + 1.8, mu[-1], p_, f"{m} {roi} {ylab}"))   # drawn after FDR
                 rows += [dict(model=m, roi=roi, measure=ylab, session=int(xx + 1), mean=a, sem=b) for xx, a, b in zip(x, mu, se)]
             ax.yaxis.set_major_locator(MaxNLocator(4)); n_ = V.shape[1]; ax.set_xticks([1, 10, 20, n_]); ax.set_xlim(0, 35)   # adjacent rows: 29 pairs, as in Roth & Merriam Fig. 1E
             ax.spines["bottom"].set_bounds(1, n_)
-            xlab_ = xlab
+            xlab_ = xlab if i == len(ROWS_) - 1 else ""   # "session" on the bottom row only
             if i == 0: ax.set_title(roi)
             if j == 0: ax.set_ylabel(ylab)
             ax.set_xlabel(xlab_, labelpad=0)
+    for (i, m), L in marks.items():                          # FDR (BH) across the 4 ROIs, per row and model (as decision #58.1)
+        qs_ = fdr_bh([p_ for _, _, _, p_, _ in L])
+        for (ax, xx, yy, p_, key), q_ in zip(L, qs_):
+            stats_[key]["q"] = float(q_)
+            ax.text(xx, yy, stars(q_), ha="left", va="center", fontsize=8, color="#222222")   # trend significance at the line end; r, p, q in the JSON
     for i in range(len(ROWS_)):
         lo, hi = axs[i, 0].get_ylim(); axs[i, 0].set_ylim(lo, hi + 0.08 * (hi - lo))
     h = [plt.Line2D([], [], color=COL[m], marker=MARK.get(m, "o"), ms=4, lw=1.4) for m in models]
     plt.tight_layout()
     fig.legend(h, [LABEL.get(m, m) for m in models], loc="upper center", ncol=len(models), bbox_to_anchor=(0.5, 0.0), frameon=False)
     fig.suptitle("Model fit across the experiment", y=1.03, fontsize=12, fontweight="bold")
-    meta = dict(figure=name, test="per subject r(value, session number), mean over subjects; two-sided session-order permutation test (1000)",
+    meta = dict(figure=name, test="per subject r(value, session number), mean over subjects; two-sided session-order permutation test (1000); marks = FDR-BH q across the 4 ROIs per row and model",
                 stats=stats_, note="Roth & Merriam (2023) Fig. 1E: no trend in adjacent-session performance = stable measurement quality")
     save_fig(fig, name, meta, rows); plt.show()
     return stats_
