@@ -300,7 +300,7 @@ def figure1(W):
     if her is not None and np.isfinite(her).any():                          # published reference, same voxels
         for ri in range(4):
             ax.plot([xs[ri] - 0.38, xs[ri] + 0.38], [np.nanmean(her[:, ri])] * 2, color="#222222", lw=1.0, ls=(0, (3, 2)), zorder=5)
-        ax.plot([], [], color="#222222", lw=1.0, ls=(0, (3, 2)), label="Henderson et al. (2023), texture model")
+        ax.plot([], [], color="#222222", lw=1.0, ls=(0, (3, 2)), label="Henderson et al. (2023), texture model, ridge regression (published)")
     rows, ps = [], []
     for ri, roi in enumerate(ROIS):
         a, b = W["TS k1 (58), NSD pRFs"][:, ri], W["SP (18), NSD pRFs"][:, ri]; ok = np.isfinite(a) & np.isfinite(b)
@@ -312,7 +312,7 @@ def figure1(W):
     top = np.nanmax([W[m] for m in W if not m.startswith("TS, H")]) * 1.06
     for ri in range(4): _sig_text(ax, xs[ri], top, stars(q[ri]) if np.isfinite(q[ri]) else "")
     ax.set_ylabel("validation R² (whole-data fit)"); ax.set_ylim(0, top * 1.12)
-    h_, l_ = ax.get_legend_handles_labels(); order = [l_.index(x) for x in [LABEL["SP"], LABEL["TS"], "Henderson et al. (2023), texture model"] if x in l_]
+    h_, l_ = ax.get_legend_handles_labels(); order = [l_.index(x) for x in [LABEL["SP"], LABEL["TS"], "Henderson et al. (2023), texture model, ridge regression (published)"] if x in l_]
     ax.legend([h_[i] for i in order], [l_[i] for i in order], loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=1, fontsize=8.5, frameon=False, handlelength=1.6)
     ax.set_title("Model fit on the whole dataset", fontsize=11, fontweight="bold", pad=8)
     meta = dict(figure="Whole-data validation R2, SP vs TS",
@@ -325,10 +325,10 @@ def figure1(W):
 def figure1_validation(W):
     """Supplementary: implementation check against Henderson et al. (2023)."""
     fig, ax = plt.subplots(figsize=(W_FULL * 0.75, 2.6))
-    series = [("Henderson et al. (2023), TS", COL["Henderson"], "Henderson et al. (2023): texture model, published fits"),
-              ("TS, Henderson pRFs (validation)", COL["TS_herpRF"], "This study: texture model, Henderson's pRFs"),
-              ("TS k1 (58), NSD pRFs", COL["TS"], "This study: texture statistics (TS), 58 predictors, NSD pRFs"),
-              ("SP (18), NSD pRFs", COL["SP"], "This study: steerable pyramid (SP), 18 predictors, NSD pRFs")]
+    series = [("Henderson et al. (2023), TS", COL["Henderson"], "Henderson et al. (2023): texture model, ridge regression, her pRFs (published)"),
+              ("TS, Henderson pRFs (validation)", COL["TS_herpRF"], "This study: texture model, OLS regression, Henderson's pRFs"),
+              ("TS k1 (58), NSD pRFs", COL["TS"], "This study: texture statistics (TS), 58 predictors, OLS regression, NSD pRFs"),
+              ("SP (18), NSD pRFs", COL["SP"], "This study: steerable pyramid (SP), 18 predictors, OLS regression, NSD pRFs")]
     bars_with_subjects(ax, np.arange(4), [[W[m][:, ri] for ri in range(4)] for m, _, _ in series],
                        [c for _, c, _ in series], [l for _, _, l in series], width=0.2)
     ax.set_ylabel("validation R² (whole-data fit)"); ax.legend(fontsize=8.5, loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=1, frameon=False)
