@@ -629,8 +629,9 @@ def relative_slope(G):
     return np.polyfit(x, c, 1)[0] / c[0] if c[0] > 0 else np.nan
 
 def _short(v):
-    """Compact tick label: 3600 -> '3600', 0.0123 -> '0.012'."""
-    return f"{v:.0f}" if abs(v) >= 100 else f"{v:.2g}"
+    """Compact tick label with a real minus sign: 3600 -> '3600', -0.0083 -> '−0.01', 0.26 -> '0.26'."""
+    t = f"{v:.0f}" if abs(v) >= 100 else (f"{v:.2f}" if abs(v) >= 0.01 else f"{v:.3f}")
+    return t.replace("-", "−")
 
 def _p_text(p, nperm):
     return f"p < {1 / (nperm + 1):.3f}" if p <= 1 / (nperm + 1) else f"p = {p:.3f}"
@@ -671,7 +672,7 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
         mu, se = C.mean(0), sem(C)
         ax.fill_between(x, mu - se, mu + se, color=mcol, alpha=0.25, lw=0, zorder=2)
         ax.plot(x, mu, color=mcol, lw=1.8, zorder=3)
-        _lag_axes(ax); ax.set_xlabel("session lag", labelpad=0)
+        _lag_axes(ax); ax.set_xlabel("session lag" if i == len(rois) - 1 else "", labelpad=0)
         if i == 0: ax.set_title(f"{measure_label}\nvs session lag")
         rows += [dict(roi=roi, lag=int(l), mean=m_, sem=s_) for l, m_, s_ in zip(x, mu, se)]
         # (c) permutation test
@@ -680,9 +681,9 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
         ax.axvline(g_obs, color=mcol, lw=2)
         ax.axvline(0, color="#999999", lw=0.5, zorder=0)
         ax.set_yticks([]); ax.spines["left"].set_visible(False)
-        ax.set_xlabel("drift strength (mean r)", labelpad=0)
+        ax.set_xlabel("drift strength (mean r)" if i == len(rois) - 1 else "", labelpad=0)
         lo_, hi_ = min(g_null.min(), g_obs, 0), max(g_null.max(), g_obs); pad = 0.08 * (hi_ - lo_)
-        ax.set_xlim(lo_ - pad, hi_ + pad); ax.xaxis.set_major_locator(MaxNLocator(3))
+        ax.set_xlim(lo_ - pad, hi_ + 2.5 * pad)                              # room right of the observed line; ax.xaxis.set_major_locator(MaxNLocator(3))
         perm_axes[roi] = (ax, i)                                             # title (q) set after the FDR correction
     # FDR across ROIs for the per-ROI tests
     q = fdr_bh([stats[r]["p"] for r in rois])
@@ -693,8 +694,8 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
     def _between(ax, vals, ylabel, title):
         V = np.column_stack([vals[r] for r in rois]); xs = np.arange(len(rois))
         for v in V: ax.plot(xs, v, color="#c8c8c8", lw=0.8, marker="o", ms=2.5, zorder=1)
-        ax.errorbar(xs, np.nanmean(V, 0), yerr=sem(V), color="#222222", lw=1.6, marker="o", ms=5, capsize=0, zorder=3)
-        for xi, r in enumerate(rois): ax.plot(xi, np.nanmean(V[:, xi]), "o", ms=5, color=ROI_COL[r], zorder=4)
+        ax.errorbar(xs, np.nanmean(V, 0), yerr=sem(V), color=mcol, lw=1.6, marker=MARK.get(model_base(model), "o"), ms=5,
+                    capsize=0, zorder=3)                                     # mean ± SEM in the model colour; grey = subjects
         ax.axhline(0, color="#999999", lw=0.5, zorder=0)
         ax.set_xticks(xs); ax.set_xticklabels(rois); ax.set_xlim(-0.4, len(rois) - 0.6); ax.set_ylabel(ylabel); ax.set_title(title)
         ok = np.all(np.isfinite(V), 1); out = dict(n=int(ok.sum()))
@@ -712,9 +713,8 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
                     rel_slope=_between(fig.add_subplot(sub[1]), {r: 100 * v for r, v in subj_rel.items()},
                                        "% change per session", "Between regions: relative slope"))
     else:
-        sub = gs[len(rois), :].subgridspec(1, 2, wspace=0.45, width_ratios=[1, 1])
-        betw = dict(drift_r=_between(fig.add_subplot(sub[0]), subj_r, "drift strength (r)", "Between regions: drift strength"))
-        fig.add_subplot(sub[1]).axis("off")                                  # relative slope undefined when the measure can be <= 0 (see JSON note)
+        sub = gs[len(rois), :].subgridspec(1, 3, width_ratios=[0.5, 1, 0.5])   # one panel, centred (relative slope undefined when the measure can be <= 0)
+        betw = dict(drift_r=_between(fig.add_subplot(sub[1]), subj_r, "drift strength (r)", "Between regions: drift strength"))
     fig.suptitle(f"{level + ', ' if level else ''}{condition_label or model}: {measure_label}", fontsize=12, fontweight="bold", y=1 - 0.08 / H)
     meta = dict(figure=name, model=model, measure=key, condition=condition_label,
                 drift="per subject: Pearson r between the off-diagonal session x session entries and session lag, sign so positive = more drift; group = mean over subjects",
