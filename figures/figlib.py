@@ -518,7 +518,7 @@ def figure_series_grid(name, panels, series, colors, labels, caption, ncol=3, me
 def sv_get(SV):   return lambda m, key, roi: SV.get((m, roi, key))
 def pop_get(P):   return lambda m, key, roi: P.get((m, key, roi))
 
-SV_ROWS = [dict(title="Cross-session cvR²", key="val_r2", sim=True, mat_label="median cvR²", delta_label="Δ cvR² from lag 1"),
+SV_ROWS = [dict(title="cvR²", key="val_r2", sim=True, mat_label="median cvR²", delta_label="Δ cvR² from lag 1"),
            dict(title="Cross-session r", key="val_cc", sim=True, mat_label="median r", delta_label="Δ r from lag 1")]
 POP_ROWS = [dict(title="Population response similarity", key="Population response similarity", sim=True,
                  mat_label="similarity (r)", delta_label="Δ similarity from lag 1")]
@@ -561,7 +561,7 @@ def fig6_sp_controls(SV, SVm):
     labels = {"SP": "SP, as in the main analysis (18 predictors)", "SP matched voxels": "SP, matched voxel count across regions",
               "SP 6 levels": "SP, 6 spatial-frequency levels (26 predictors)", "SP background": "SP, images on a gray background"}
     get = sv_get(D)
-    return figure_series_grid("Fig6_SP_controls", [("Cross-session cvR²", get, "val_r2", True), ("Cross-session r", get, "val_cc", True)],
+    return figure_series_grid("Fig6_SP_controls", [("cvR²", get, "val_r2", True), ("Cross-session r", get, "val_cc", True)],
         series, COL, labels, "Single-voxel drift strength for the SP model and its controls: matched voxel count (every ROI subsampled to the "
         "subject's smallest ROI), six spatial-frequency levels, and images on a gray background. Mean ± SEM; faint dots, subjects; "
         "stars, FDR-corrected group permutation test.", ncol=2, title="Single-voxel drift in the SP control analyses")
@@ -739,7 +739,7 @@ CONDITIONS = [("SP_raw", "SP", "SP", True), ("TS_raw", "TS", "TS", True),
 LEVEL = {"SV": "Single-voxel drift", "POP": "Population drift", "RDM": "Representational-geometry drift"}
 
 # measures: (file tag, key, label, sign (+1: drift = increase), relative slope allowed?)
-SV_MEASURES = [("cvR2", "val_r2", "cross-session cvR²", -1.0, False), ("pearson", "val_cc", "cross-session r", -1.0, True)]
+SV_MEASURES = [("cvR2", "val_r2", "cvR²", -1.0, False), ("pearson", "val_cc", "cross-session r", -1.0, True)]
 POP_MEASURES_D = [("popsim", "Population response similarity", "population similarity (r)", -1.0, True)]
 RDM_MEASURES_D = [("rdm_corr_spearman", "RDM (1−r), Spearman", "RDM 1−r, Spearman ρ", -1.0, True),
                   ("rdm_eucl_spearman", "RDM (Euclidean), Spearman", "RDM Euclidean, Spearman ρ", -1.0, True),
