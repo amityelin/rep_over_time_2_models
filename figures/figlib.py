@@ -644,7 +644,7 @@ def _drift_pre(get, model, key, sign):
     return rois, pre, bool(rois) and bool(np.any(fdr_bh(p_pre) < 0.05))
 
 def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, show_between_row,
-                 roi_labels=True):
+                 roi_labels=True, ylabels=True):
     """Draw one model's per-ROI rows (matrix | measure vs lag | permutation test) into gs, plus the between-ROI row
     (only if this model drifts in some ROI; comparing drift across regions is meaningless otherwise, cf. Roth & Merriam Fig. 1F)."""
     rows, stats, subj_r, subj_rel, perm_axes = [], {}, {}, {}, {}
@@ -662,7 +662,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
         ax = fig.add_subplot(gs[i, 0]); M = Gs.mean(0); np.fill_diagonal(M, np.nan)
         lo, hi = np.nanpercentile(M, [2, 98]); im = ax.imshow(M, cmap=_cmap_grey_diag(), vmin=lo, vmax=hi, interpolation="nearest")
         ax.set_xticks([0, NSESS - 1]); ax.set_xticklabels([1, NSESS]); ax.set_yticks([0, NSESS - 1]); ax.set_yticklabels([1, NSESS])
-        ax.set_xlabel(axis_labels[0], labelpad=0); ax.set_ylabel(axis_labels[1], labelpad=0)
+        ax.set_xlabel(axis_labels[0] if i == len(rois) - 1 else "", labelpad=0); ax.set_ylabel(axis_labels[1] if ylabels else "", labelpad=0)
         for sp_ in ax.spines.values(): sp_.set_visible(False)
         cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04); cb.set_ticks([lo, hi])
         cb.ax.set_yticklabels([_short(lo), _short(hi)]); cb.ax.tick_params(labelsize=8, length=2); cb.outline.set_linewidth(0.4)
@@ -753,19 +753,19 @@ def figure_drift_per_roi_pair(name, get, models, key, measure_label, sign=-1.0, 
     models = [(m, l) for m, l in models if pres[m][0]]
     if not models: print(f"skip {name}: no data"); return None
     nroi = max(len(pres[m][0]) for m, _ in models); any_drift = any(pres[m][2] for m, _ in models)
-    nrow = nroi + (1 if any_drift else 0); H = 1.75 * nroi + (2.6 if any_drift else 1.2)
-    fig = plt.figure(figsize=(W_FULL * 2.05, H))
-    outer = fig.add_gridspec(1, len(models), wspace=0.18, left=0.05, right=0.985, top=1 - 1.05 / H, bottom=0.45 / H)
+    nrow = nroi + (1 if any_drift else 0); H = 1.6 * nroi + (2.2 if any_drift else 1.0)
+    fig = plt.figure(figsize=(W_FULL * 2.0, H))
+    outer = fig.add_gridspec(1, len(models), wspace=0.1, left=0.05, right=0.99, top=1 - 1.15 / H, bottom=0.4 / H)
     meta = dict(figure=name, measure=key, models=[l for _, l in models], **_DRIFT_META); rows = []
     for j, (m, lab) in enumerate(models):
         rois, pre, has_drift = pres[m]
-        gs = outer[0, j].subgridspec(nrow, 3, height_ratios=[1] * nroi + ([1.35] if any_drift else []), width_ratios=[1, 1.15, 1.15],
-                                     wspace=0.85, hspace=0.75)
+        gs = outer[0, j].subgridspec(nrow, 3, height_ratios=[1] * nroi + ([1.25] if any_drift else []), width_ratios=[1, 1.15, 1.0],
+                                     wspace=0.85, hspace=0.6)
         mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, any_drift,
-                                     roi_labels=(j == 0))
+                                     roi_labels=(j == 0), ylabels=(j == 0))
         meta[lab] = mm; rows += rr
         bb = outer[0, j].get_position(fig)
-        fig.text((bb.x0 + bb.x1) / 2, 1 - 0.42 / H, lab, ha="center", va="bottom", fontsize=11.5, fontweight="bold")   # block header
+        fig.text((bb.x0 + bb.x1) / 2, 1 - 0.58 / H, LABEL.get(m, lab), ha="center", va="bottom", fontsize=11.5, fontweight="bold")   # block header: full model name
         print(f"{name} {lab}: " + "; ".join(f"{r} r={stats[r]['mean']:.3f} q={stats[r]['q']:.3g}" for r in rois))
     fig.suptitle(f"{level + ': ' if level else ''}{measure_label}", fontsize=13, fontweight="bold", y=1 - 0.02 / H)
     save_fig(fig, name, meta, rows); plt.show()
