@@ -636,21 +636,17 @@ def _short(v):
 def _p_text(p, nperm):
     return f"p < {1 / (nperm + 1):.3f}" if p <= 1 / (nperm + 1) else f"p = {p:.3f}"
 
-def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condition_label=None, allow_rel_slope=False,
-                         axis_labels=("test session", "train session"), level=None):
-    """One figure: rows = ROIs (matrix | measure vs lag | permutation test); last row = drift between ROIs."""
+def _drift_pre(get, model, key, sign):
+    """Permutation statistics per ROI, and whether any ROI drifts (FDR across ROIs)."""
     rois = [r for r in ROIS if get(model, key, r) is not None]
-    if not rois: print(f"skip {name}: no data"); return None
-    # first pass: the permutation test per ROI (FDR across ROIs). Between-ROI comparison only if drift is present somewhere:
-    # comparing drift strength or rate across regions is meaningless when no region drifts (as in Roth & Merriam, Fig. 1F).
     pre = {r: subject_nulls(np.asarray(get(model, key, r), float), sign) for r in rois}
     p_pre = [(np.sum(n_.mean(0) >= o_.mean()) + 1) / (n_.shape[1] + 1) for o_, n_ in pre.values()]
-    has_drift = bool(np.any(fdr_bh(p_pre) < 0.05))
-    nrow = len(rois) + (1 if has_drift else 0)
-    H = 1.75 * len(rois) + (2.6 if has_drift else 1.2)
-    fig = plt.figure(figsize=(W_FULL, H))
-    gs = fig.add_gridspec(nrow, 3, height_ratios=[1] * len(rois) + ([1.35] if has_drift else []), width_ratios=[1, 1.15, 1.15],
-                          wspace=0.85, hspace=0.75, left=0.1, right=0.97, top=1 - 1.0 / H, bottom=0.45 / H)
+    return rois, pre, bool(rois) and bool(np.any(fdr_bh(p_pre) < 0.05))
+
+def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, show_between_row,
+                 roi_labels=True):
+    """Draw one model's per-ROI rows (matrix | measure vs lag | permutation test) into gs, plus the between-ROI row
+    (only if this model drifts in some ROI; comparing drift across regions is meaningless otherwise, cf. Roth & Merriam Fig. 1F)."""
     rows, stats, subj_r, subj_rel, perm_axes = [], {}, {}, {}, {}
     mcol = COL[model_base(model)]                                            # model colour on the data marks
     for i, roi in enumerate(rois):
@@ -670,7 +666,7 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
         for sp_ in ax.spines.values(): sp_.set_visible(False)
         cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04); cb.set_ticks([lo, hi])
         cb.ax.set_yticklabels([_short(lo), _short(hi)]); cb.ax.tick_params(labelsize=8, length=2); cb.outline.set_linewidth(0.4)
-        ax.text(-0.62, 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11, fontweight="bold")
+        if roi_labels: ax.text(-0.62, 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11, fontweight="bold")
         if i == 0: ax.set_title(f"mean {measure_label}")
         # (b) measure vs lag
         ax = fig.add_subplot(gs[i, 1]); C = np.array([lag_curve(G) for G in Gs]); x = np.arange(1, NSESS)
@@ -680,7 +676,7 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
         ax.plot(x, mu, color=mcol, lw=1.8, zorder=3)
         _lag_axes(ax); ax.set_xlabel("session lag" if i == len(rois) - 1 else "", labelpad=0)
         if i == 0: ax.set_title(f"{measure_label}\nvs session lag")
-        rows += [dict(roi=roi, lag=int(l), mean=m_, sem=s_) for l, m_, s_ in zip(x, mu, se)]
+        rows += [dict(model=model, roi=roi, lag=int(l), mean=m_, sem=s_) for l, m_, s_ in zip(x, mu, se)]
         # (c) permutation test
         ax = fig.add_subplot(gs[i, 2])
         ax.hist(g_null, bins=30, color="#c8c8c8", edgecolor="none")
@@ -692,12 +688,10 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
         ax.set_xlim(lo_ - pad, hi_ + 2.5 * pad)                              # room right of the observed line
         ax.xaxis.set_major_locator(MaxNLocator(3, symmetric=False)); ax.xaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: _short(v) if v else "0"))
         perm_axes[roi] = (ax, i)                                             # title (q) set after the FDR correction
-    # FDR across ROIs for the per-ROI tests
-    q = fdr_bh([stats[r]["p"] for r in rois])
+    q = fdr_bh([stats[r]["p"] for r in rois])                                # FDR across ROIs
     for r, qq in zip(rois, q): stats[r]["q"] = qq
     for r, (ax_, i_) in perm_axes.items():                                   # p only (FDR q); r and subject counts in the JSON
         ax_.set_title(("permutation test\n" if i_ == 0 else "") + fmt_p(stats[r]["q"]), fontsize=10 if i_ == 0 else 9.5)
-    # (d) drift between ROIs
     def _between(ax, vals, ylabel, title):
         V = np.column_stack([vals[r] for r in rois]); xs = np.arange(len(rois))
         for v in V: ax.plot(xs, v, color="#c8c8c8", lw=0.8, marker="o", ms=2.5, zorder=1)
@@ -724,18 +718,57 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
     else:
         sub = gs[len(rois), :].subgridspec(1, 3, width_ratios=[0.5, 1, 0.5])   # one panel, centred (relative slope undefined when the measure can be <= 0)
         betw = dict(drift_r=_between(fig.add_subplot(sub[1]), subj_r, "drift strength (r)", "Between regions: drift strength"))
-    fig.suptitle(f"{level + ', ' if level else ''}{condition_label or model}: {measure_label}", fontsize=12, fontweight="bold", y=1 - 0.08 / H)
-    meta = dict(figure=name, model=model, measure=key, condition=condition_label,
-                drift="per subject: Pearson r between the off-diagonal session x session entries and session lag, sign so positive = more drift; group = mean over subjects",
-                test="one-sided session-order permutation test, 1000 orders identical for all subjects, p = (k+1)/(N+1); FDR-BH across ROIs; subject counts use the same test per subject",
-                per_roi={r: dict(mean=float(stats[r]["mean"]), p=float(stats[r]["p"]), q=float(stats[r]["q"]), n_sig_subjects=stats[r]["n_sig"],
-                                 n=stats[r]["nsub"]) for r in rois},
-                between_roi=betw, between_roi_note=BETWEEN_ROI_NOTE)
     for r in rois:
-        rows += [dict(roi=r, subject=SUBJECTS[si] if si < len(SUBJECTS) else si, drift_r=float(v),
+        rows += [dict(model=model, roi=r, subject=SUBJECTS[si] if si < len(SUBJECTS) else si, drift_r=float(v),
                       rel_slope=float(subj_rel[r][si]) if allow_rel_slope else np.nan) for si, v in enumerate(subj_r[r])]
+    meta = dict(per_roi={r: dict(mean=float(stats[r]["mean"]), p=float(stats[r]["p"]), q=float(stats[r]["q"]), n_sig_subjects=stats[r]["n_sig"],
+                                 n=stats[r]["nsub"]) for r in rois}, between_roi=betw)
+    return meta, rows, stats
+
+_DRIFT_META = dict(drift="per subject: Pearson r between the off-diagonal session x session entries and session lag, sign so positive = more drift; group = mean over subjects",
+                   test="one-sided session-order permutation test, 1000 orders identical for all subjects, p = (k+1)/(N+1); FDR-BH across ROIs; subject counts use the same test per subject",
+                   between_roi_note=BETWEEN_ROI_NOTE)
+
+def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condition_label=None, allow_rel_slope=False,
+                         axis_labels=("test session", "train session"), level=None):
+    """One model: rows = ROIs (matrix | measure vs lag | permutation test); last row = drift between ROIs (if any ROI drifts)."""
+    rois, pre, has_drift = _drift_pre(get, model, key, sign)
+    if not rois: print(f"skip {name}: no data"); return None
+    nrow = len(rois) + (1 if has_drift else 0); H = 1.75 * len(rois) + (2.6 if has_drift else 1.2)
+    fig = plt.figure(figsize=(W_FULL, H))
+    gs = fig.add_gridspec(nrow, 3, height_ratios=[1] * len(rois) + ([1.35] if has_drift else []), width_ratios=[1, 1.15, 1.15],
+                          wspace=0.85, hspace=0.75, left=0.1, right=0.97, top=1 - 1.0 / H, bottom=0.45 / H)
+    m, rows, stats = _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, has_drift)
+    fig.suptitle(f"{level + ', ' if level else ''}{condition_label or model}: {measure_label}", fontsize=12, fontweight="bold", y=1 - 0.08 / H)
+    meta = dict(figure=name, model=model, measure=key, condition=condition_label, **_DRIFT_META, **m)
     save_fig(fig, name, meta, rows); plt.show()
     print(f"{name}: " + "; ".join(f"{r} r={stats[r]['mean']:.3f} q={stats[r]['q']:.3g} ({stats[r]['n_sig']}/{stats[r]['nsub']})" for r in rois))
+    return meta
+
+def figure_drift_per_roi_pair(name, get, models, key, measure_label, sign=-1.0, allow_rel_slope=False,
+                              axis_labels=("test session", "train session"), level=None):
+    """SP and TS side by side: each block = rows ROIs (matrix | measure vs lag | permutation test) + between-ROI row
+    (shown for a model only if it drifts in some ROI). models: list of (model key, label)."""
+    pres = {m: _drift_pre(get, m, key, sign) for m, _ in models}
+    models = [(m, l) for m, l in models if pres[m][0]]
+    if not models: print(f"skip {name}: no data"); return None
+    nroi = max(len(pres[m][0]) for m, _ in models); any_drift = any(pres[m][2] for m, _ in models)
+    nrow = nroi + (1 if any_drift else 0); H = 1.75 * nroi + (2.6 if any_drift else 1.2)
+    fig = plt.figure(figsize=(W_FULL * 2.05, H))
+    outer = fig.add_gridspec(1, len(models), wspace=0.18, left=0.05, right=0.985, top=1 - 1.05 / H, bottom=0.45 / H)
+    meta = dict(figure=name, measure=key, models=[l for _, l in models], **_DRIFT_META); rows = []
+    for j, (m, lab) in enumerate(models):
+        rois, pre, has_drift = pres[m]
+        gs = outer[0, j].subgridspec(nrow, 3, height_ratios=[1] * nroi + ([1.35] if any_drift else []), width_ratios=[1, 1.15, 1.15],
+                                     wspace=0.85, hspace=0.75)
+        mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, any_drift,
+                                     roi_labels=(j == 0))
+        meta[lab] = mm; rows += rr
+        bb = outer[0, j].get_position(fig)
+        fig.text((bb.x0 + bb.x1) / 2, 1 - 0.42 / H, lab, ha="center", va="bottom", fontsize=11.5, fontweight="bold")   # block header
+        print(f"{name} {lab}: " + "; ".join(f"{r} r={stats[r]['mean']:.3f} q={stats[r]['q']:.3g}" for r in rois))
+    fig.suptitle(f"{level + ': ' if level else ''}{measure_label}", fontsize=13, fontweight="bold", y=1 - 0.02 / H)
+    save_fig(fig, name, meta, rows); plt.show()
     return meta
 
 # ---- conditions shown with the per-ROI layout (same list for single voxel, population and RDM) ----
@@ -774,6 +807,12 @@ def load_population_all():
 def run_drift_figures(prefix, get, measures, main=True, only=None, axis_labels=("test session", "train session")):
     """Per-ROI drift figures for every condition (main=True: main-text conditions; False: appendix conditions)."""
     out = {}
+    if main and not only:                                                    # main text: SP and TS side by side, one figure per measure
+        pair = [(model, label) for tag, model, label, is_main in CONDITIONS if is_main]
+        for mtag, key, mlab, sign, rel in measures:
+            out[("SP_TS", mtag)] = figure_drift_per_roi_pair(f"{prefix}_SP_TS_{mtag}", get, pair, key, mlab, sign, rel, axis_labels,
+                                                             level=LEVEL.get(prefix))
+        return out
     for tag, model, label, is_main in CONDITIONS:
         if is_main != main or (only and tag not in only): continue
         for mtag, key, mlab, sign, rel in measures:
