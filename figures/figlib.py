@@ -711,7 +711,7 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
         sub = gs[len(rois), :].subgridspec(1, 2, wspace=0.45)
         betw = dict(drift_r=_between(fig.add_subplot(sub[0]), subj_r, "drift strength (r)", "Between regions: drift strength"),
                     rel_slope=_between(fig.add_subplot(sub[1]), {r: 100 * v for r, v in subj_rel.items()},
-                                       "% change per session", "Between regions: relative slope"))
+                                       "% of lag-1 value lost per session", "Between regions: relative slope"))
     else:
         sub = gs[len(rois), :].subgridspec(1, 3, width_ratios=[0.5, 1, 0.5])   # one panel, centred (relative slope undefined when the measure can be <= 0)
         betw = dict(drift_r=_between(fig.add_subplot(sub[1]), subj_r, "drift strength (r)", "Between regions: drift strength"))
