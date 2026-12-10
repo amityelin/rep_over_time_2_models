@@ -816,6 +816,7 @@ def run_drift_figures(prefix, get, measures, main=True, only=None, axis_labels=(
     for tag, model, label, is_main in CONDITIONS:
         if is_main != main or (only and tag not in only): continue
         for mtag, key, mlab, sign, rel in measures:
+            if tag in ("SP_zeroMean", "SP_equalStd") and mtag == "pearson": continue   # r is unchanged by per-session mean/variance scaling: identical to raw
             out[(tag, mtag)] = figure_drift_per_roi(f"{prefix}_{tag}_{mtag}", get, model, key, mlab, sign, label, rel, axis_labels,
                                                     level=LEVEL.get(prefix))
     return out
