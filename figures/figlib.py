@@ -641,15 +641,21 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
     """One figure: rows = ROIs (matrix | measure vs lag | permutation test); last row = drift between ROIs."""
     rois = [r for r in ROIS if get(model, key, r) is not None]
     if not rois: print(f"skip {name}: no data"); return None
-    H = 1.75 * len(rois) + 2.6
+    # first pass: the permutation test per ROI (FDR across ROIs). Between-ROI comparison only if drift is present somewhere:
+    # comparing drift strength or rate across regions is meaningless when no region drifts (as in Roth & Merriam, Fig. 1F).
+    pre = {r: subject_nulls(np.asarray(get(model, key, r), float), sign) for r in rois}
+    p_pre = [(np.sum(n_.mean(0) >= o_.mean()) + 1) / (n_.shape[1] + 1) for o_, n_ in pre.values()]
+    has_drift = bool(np.any(fdr_bh(p_pre) < 0.05))
+    nrow = len(rois) + (1 if has_drift else 0)
+    H = 1.75 * len(rois) + (2.6 if has_drift else 1.2)
     fig = plt.figure(figsize=(W_FULL, H))
-    gs = fig.add_gridspec(len(rois) + 1, 3, height_ratios=[1] * len(rois) + [1.35], width_ratios=[1, 1.15, 1.15],
+    gs = fig.add_gridspec(nrow, 3, height_ratios=[1] * len(rois) + ([1.35] if has_drift else []), width_ratios=[1, 1.15, 1.15],
                           wspace=0.85, hspace=0.75, left=0.1, right=0.97, top=1 - 1.0 / H, bottom=0.45 / H)
     rows, stats, subj_r, subj_rel, perm_axes = [], {}, {}, {}, {}
     mcol = COL[model_base(model)]                                            # model colour on the data marks
     for i, roi in enumerate(rois):
         Gs = np.asarray(get(model, key, roi), float); nsub = len(Gs)
-        obs, null = subject_nulls(Gs, sign)
+        obs, null = pre[roi]
         g_obs, g_null = obs.mean(), null.mean(0)
         p = (np.sum(g_null >= g_obs) + 1) / (len(g_null) + 1)
         p_sub = (np.sum(null >= obs[:, None], 1) + 1) / (null.shape[1] + 1)
@@ -683,7 +689,8 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
         ax.set_yticks([]); ax.spines["left"].set_visible(False)
         ax.set_xlabel("drift strength (mean r)" if i == len(rois) - 1 else "", labelpad=0)
         lo_, hi_ = min(g_null.min(), g_obs, 0), max(g_null.max(), g_obs); pad = 0.08 * (hi_ - lo_)
-        ax.set_xlim(lo_ - pad, hi_ + 2.5 * pad)                              # room right of the observed line; ax.xaxis.set_major_locator(MaxNLocator(3))
+        ax.set_xlim(lo_ - pad, hi_ + 2.5 * pad)                              # room right of the observed line
+        ax.xaxis.set_major_locator(MaxNLocator(3, symmetric=False)); ax.xaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: _short(v) if v else "0"))
         perm_axes[roi] = (ax, i)                                             # title (q) set after the FDR correction
     # FDR across ROIs for the per-ROI tests
     q = fdr_bh([stats[r]["p"] for r in rois])
@@ -707,7 +714,9 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
             lo_, hi_ = ax.get_ylim(); ax.set_ylim(lo_, hi_ + 0.22 * (hi_ - lo_))
             ax.text(0.03, 0.97, f"p = {out['friedman_p']:.2g}", transform=ax.transAxes, ha="left", va="top", fontsize=8.5)
         return out
-    if allow_rel_slope:
+    if not has_drift:
+        betw = dict(note="no ROI shows significant drift (FDR q >= 0.05 in all): between-ROI comparison not shown")
+    elif allow_rel_slope:
         sub = gs[len(rois), :].subgridspec(1, 2, wspace=0.45)
         betw = dict(drift_r=_between(fig.add_subplot(sub[0]), subj_r, "drift strength (r)", "Between regions: drift strength"),
                     rel_slope=_between(fig.add_subplot(sub[1]), {r: 100 * v for r, v in subj_rel.items()},
