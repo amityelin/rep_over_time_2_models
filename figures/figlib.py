@@ -398,7 +398,7 @@ def _matrix_panel(ax, Gs, title, cbar_label, axis_labels=True, names=("session",
     ax.set_title(f"{title}\n{cbar_label}", fontsize=9.5, linespacing=1.2)
     for sp_ in ax.spines.values(): sp_.set_visible(False)
     cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04); cb.ax.tick_params(labelsize=8, width=0.5, length=2)
-    cb.set_ticks([lo, hi]); cb.ax.set_yticklabels([f"{lo:.2g}", f"{hi:.2g}"]); cb.outline.set_linewidth(0.4)
+    cb.set_ticks([lo, hi]); cb.ax.set_yticklabels([_short(lo), _short(hi)]); cb.outline.set_linewidth(0.4)
     return M
 
 def _delta_panel(ax, get, model, key, title, ylabel):
@@ -416,7 +416,7 @@ def _delta_panel(ax, get, model, key, title, ylabel):
     _lag_axes(ax, title=title, ylabel=ylabel); ax.set_xlabel("session lag", labelpad=1)
     return rows
 
-def _roi_compare_panel(ax, st, series, colors, labels, ylabel="drift strength (r with lag)", star_y=None):
+def _roi_compare_panel(ax, st, series, colors, labels, ylabel="drift strength (r)", star_y=None):
     """Poster style: mean ± SEM per ROI, connected across ROIs; faint dots = subjects; stars = FDR-corrected group test."""
     k = len(series); off = np.linspace(-0.16, 0.16, k) if k <= 2 else np.linspace(-0.27, 0.27, k); xs = np.arange(len(ROIS))
     if k == 1: off = [0.0]
