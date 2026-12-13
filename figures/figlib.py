@@ -1029,19 +1029,22 @@ def _arrow(ax, p0, p1, fig=None, ax1=None, rad=0.0, both=False):
 def _mini_rdm(rng, n=8):
     X = rng.normal(0, 1, (n, 4)); D = 1 - np.corrcoef(X); np.fill_diagonal(D, np.nan); return D
 
-def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1"):
+def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_example=None):
     """Methods figure: three rows (single-voxel cross-session prediction; population response similarity; RDM similarity).
-    Left: a drawn schematic of the computation; right: the real group-mean session x session matrix (model, roi)."""
+    Left: a drawn schematic of the computation; right: the real group-mean session x session matrix (model, roi).
+    rdm_example: the F5 bridge dict (collect_pop_bridge) -> the RDM row shows real RDMs of 8 example images (thumbnails on the
+    edges) for session 1 and session j instead of drawn ones."""
     rng = np.random.default_rng(4)
-    fig = plt.figure(figsize=(W_FULL, 8.4))
-    gs = fig.add_gridspec(3, 2, width_ratios=[1.6, 1.0], wspace=0.3, hspace=0.35, left=0.02, right=0.9, top=0.94, bottom=0.05)
+    tall = rdm_example is not None
+    fig = plt.figure(figsize=(W_FULL, 9.4 if tall else 8.4))
+    gs = fig.add_gridspec(3, 2, width_ratios=[1.6, 1.0], height_ratios=[1, 1, 1.45 if tall else 1], wspace=0.3, hspace=0.35, left=0.02, right=0.9, top=0.94, bottom=0.05)
     fig.suptitle(f"How the drift matrices are built ({model}, {roi})", fontsize=12, fontweight="bold", y=0.995)
     rows = [("Single voxel: cross-session prediction", (model, "val_r2", get_sv), "cvR²", ("test session", "train session"),
              "cell = cvR² of the session-i model on session j\n(median over voxels)"),
             ("Population: response similarity", (model, "Population response similarity", get_pop), "mean r", ("session", "session"),
              "cell = r between two sessions' predicted\npatterns (mean over 100 images)"),
             ("Representational geometry (RDM)", (model, "RDM (1−r), Spearman", get_pop), "Spearman ρ", ("session", "session"),
-             "cell = Spearman ρ between two sessions'\nRDMs (100 images)")]
+             "cell = Spearman ρ between two sessions' RDMs\n(all 100 images; yellow = similar)")]
     meta = dict(figure=name, model=model, roi=roi, matrices="group mean over subjects; schematic panels are illustrations, not data")
     for r, (title, (m, key, get), cl, names, foot) in enumerate(rows):
         axS = fig.add_subplot(gs[r, 0]); axS.set_xlim(0, 10); axS.set_ylim(-0.6, 7); axS.axis("off")
@@ -1085,7 +1088,28 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1"):
             axS.text(7.25, 1.25, "mean over 100 images", ha="center", va="top", fontsize=7, color="#555555")
             _arrow(axS, (4.5, 3.6), (6.05, 2.7))
             _arrow(axS, (9.25, 2.9), (9.95, 2.9))
-        else:           # per session: voxels x images -> RDM; RDMs of two sessions compared with Spearman rho
+        elif rdm_example is not None:   # real RDMs of a few example images, session 1 and session j
+            B = rdm_example; ex = B["ex"]; n_ = len(ex); j = B["j"]
+            subs = [B["rdm0"][np.ix_(ex, ex)].copy(), B["rdmj"][np.ix_(ex, ex)].copy()]
+            for M_ in subs: np.fill_diagonal(M_, np.nan)
+            vlo = np.nanmin([np.nanmin(M_) for M_ in subs]); vhi = np.nanmax([np.nanmax(M_) for M_ in subs])
+            axS.text(2.7, 6.0, "responses\n(voxels × images)", ha="center", va="center", fontsize=8, linespacing=1.05)
+            axS.text(6.4, 6.0, f"RDM (1 − r)\n{n_} example images", ha="center", va="center", fontsize=8, linespacing=1.05)
+            for q, (y_, l_, M_) in enumerate(zip([3.0, 0.35], ["session 1", f"session {j + 1}"], subs)):
+                _strip(axS, 1.6, y_ + 0.65, 2.2, 1.0, rng.random((5, 10))); axS.text(1.5, y_ + 1.15, l_, ha="right", va="center", fontsize=8)
+                _arrow(axS, (3.85, y_ + 1.15), (4.7, y_ + 1.15))
+                ai = axS.inset_axes([5.15, y_, 2.3, 2.3], transform=axS.transData); ai.set_box_aspect(1)
+                ai.imshow(M_, cmap=_cmap_grey_diag("viridis_r"), vmin=vlo, vmax=vhi, interpolation="nearest")
+                ai.set_xticks([]); ai.set_yticks([])
+                for sp_ in ai.spines.values(): sp_.set_edgecolor("#555555"); sp_.set_linewidth(0.7)
+                if B.get("thumbs"):
+                    for k_, th in enumerate(B["thumbs"]):
+                        for pos in ([k_ / n_, 1.02, 1 / n_, 1 / n_], [-1.02 / n_ - 0.02, 1 - (k_ + 1) / n_, 1 / n_, 1 / n_]):
+                            a_ = ai.inset_axes(pos); a_.imshow(th, cmap="gray", interpolation="bilinear"); a_.axis("off")
+            _arrow(axS, (7.4, 4.1), (7.4, 1.5), rad=-0.45, both=True)
+            axS.text(8.3, 2.8, f"Spearman\nρ = {B['rho']:.2f}", ha="left", va="center", fontsize=9, fontweight="bold", linespacing=1.05)
+            _arrow(axS, (9.2, 1.9), (9.95, 1.9))
+        else:           # drawn: per session: voxels x images -> RDM; RDMs of two sessions compared with Spearman rho
             for y_, l_ in zip([4.1, 2.5, 0.9], ["session 1", "session 2", "session 30"]):
                 _strip(axS, 1.6, y_, 2.2, 1.0, rng.random((5, 10))); axS.text(1.5, y_ + 0.5, l_, ha="right", va="center", fontsize=8)
                 D = _mini_rdm(rng, 6); _strip(axS, 5.4, y_, 1.0, 1.0, D, cmap="Greys_r", vmin=0, vmax=np.nanmax(D))
