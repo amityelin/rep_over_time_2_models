@@ -758,7 +758,7 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
     return meta
 
 def figure_drift_per_roi_pair(name, get, models, key, measure_label, sign=-1.0, allow_rel_slope=False,
-                              axis_labels=("test session", "train session"), level=None):
+                              axis_labels=("test session", "train session"), level=None, title=None):
     """SP and TS side by side: each block = rows ROIs (matrix | measure vs lag | permutation test) + between-ROI row
     (shown for a model only if it drifts in some ROI). models: list of (model key, label)."""
     pres = {m: _drift_pre(get, m, key, sign) for m, _ in models}
@@ -777,9 +777,9 @@ def figure_drift_per_roi_pair(name, get, models, key, measure_label, sign=-1.0, 
                                      roi_labels=(j == 0), ylabels=(j == 0), cols=(0, 2, 4))
         meta[lab] = mm; rows += rr
         bb = outer[0, j].get_position(fig)
-        fig.text((bb.x0 + bb.x1) / 2, 1 - 0.58 / H, LABEL.get(m, lab), ha="center", va="bottom", fontsize=11.5, fontweight="bold")   # block header: full model name
+        fig.text((bb.x0 + bb.x1) / 2, 1 - 0.58 / H, LABEL.get(m) or CTRL_HEADER.get(m, lab), ha="center", va="bottom", fontsize=11.5, fontweight="bold")   # block header: full model name
         print(f"{name} {lab}: " + "; ".join(f"{r} r={stats[r]['mean']:.3f} q={stats[r]['q']:.3g}" for r in rois))
-    fig.suptitle(f"{level + ': ' if level else ''}{measure_label}", fontsize=13, fontweight="bold", y=1 - 0.02 / H)
+    fig.suptitle(title or f"{level + ': ' if level else ''}{measure_label}", fontsize=13, fontweight="bold", y=1 - 0.02 / H)
     save_fig(fig, name, meta, rows); plt.show()
     return meta
 
@@ -790,6 +790,11 @@ CONDITIONS = [("SP_raw", "SP", "SP", True), ("TS_raw", "TS", "TS", True),
               ("SP_background", "SP background", "SP, gray background", False),
               ("SP_matched", "SP matched voxels", "SP, matched voxel count", False),
               ("SP_6levels", "SP 6 levels", "SP, 6 spatial-frequency levels", False)]
+CTRL_HEADER = {"SP zeroMean": "SP, session mean removed", "SP equalStd": "SP, variance equalized across sessions",
+               "SP background": "SP, images on a gray background", "SP matched voxels": "SP, matched voxel count across regions",
+               "SP 6 levels": "SP, 6 spatial-frequency levels (26 predictors)"}   # block headers of the control figures
+CTRL_SHORT = {"SP zeroMean": "session mean removed", "SP equalStd": "variance equalized", "SP background": "gray background",
+              "SP matched voxels": "matched voxel count", "SP 6 levels": "6 spatial-frequency levels"}
 LEVEL = {"SV": "Single-voxel drift", "POP": "Population drift", "RDM": "Representational-geometry drift"}
 
 # measures: (file tag, key, label, sign (+1: drift = increase), relative slope allowed?)
@@ -825,12 +830,14 @@ def run_drift_figures(prefix, get, measures, main=True, only=None, axis_labels=(
             out[("SP_TS", mtag)] = figure_drift_per_roi_pair(f"{prefix}_SP_TS_{mtag}", get, pair, key, mlab, sign, rel, axis_labels,
                                                              level=LEVEL.get(prefix))
         return out
-    for tag, model, label, is_main in CONDITIONS:
+    for tag, model, label, is_main in CONDITIONS:                           # controls: the main SP model | the SP control, side by side
         if is_main != main or (only and tag not in only): continue
         for mtag, key, mlab, sign, rel in measures:
             if tag in ("SP_zeroMean", "SP_equalStd") and mtag == "pearson": continue   # r is unchanged by per-session mean/variance scaling: identical to raw
-            out[(tag, mtag)] = figure_drift_per_roi(f"{prefix}_{tag}_{mtag}", get, model, key, mlab, sign, label, rel, axis_labels,
-                                                    level=LEVEL.get(prefix))
+            pair = [("SP", "SP"), (model, label)] if model != "SP" else [(model, label)]
+            ttl = f"{LEVEL.get(prefix, prefix)}, SP control ({CTRL_SHORT.get(model, label)}): {mlab}"
+            out[(tag, mtag)] = figure_drift_per_roi_pair(f"{prefix}_SP_vs_{tag}_{mtag}", get, pair, key, mlab, sign, rel, axis_labels,
+                                                         level=LEVEL.get(prefix), title=ttl)
     return out
 
 
