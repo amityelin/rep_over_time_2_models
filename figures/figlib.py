@@ -723,8 +723,9 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
             pairs = [(a, b) for a in range(len(rois)) for b in range(a + 1, len(rois))]
             pp = [float(wilcoxon(V[ok, a], V[ok, b]).pvalue) for a, b in pairs]
             out["pairs"] = {f"{rois[a]} vs {rois[b]}": dict(p=p_, q=float(q_)) for (a, b), p_, q_ in zip(pairs, pp, fdr_bh(pp))}
-            lo_, hi_ = ax.get_ylim(); ax.set_ylim(lo_, hi_ + 0.22 * (hi_ - lo_))
-            ax.text(0.03, 0.97, f"difference between regions: p = {out['friedman_p']:.2g}", transform=ax.transAxes, ha="left", va="top", fontsize=8.5)
+            lo_, hi_ = ax.get_ylim(); ax.set_ylim(lo_, hi_ + 0.35 * (hi_ - lo_))
+            ax.text(0.03, 0.97, f"difference between regions\np = {out['friedman_p']:.2g}", transform=ax.transAxes, ha="left", va="top",
+                    fontsize=8.5, linespacing=1.15)
         return out
     if not has_drift:
         betw = dict(note="no ROI shows significant drift (FDR q >= 0.05 in all): between-ROI comparison not shown")
