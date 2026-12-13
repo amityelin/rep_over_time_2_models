@@ -1,3 +1,4 @@
+import textwrap
 """figlib: shared code for the thesis figure notebooks (figures/F*.ipynb).
 
 Everything that must be identical across figures lives here: paths, palette and text sizes, statistics
@@ -670,16 +671,19 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
         stats[roi] = dict(mean=g_obs, p=p, subj=obs, p_subj=p_sub, n_sig=int(np.sum(p_sub < 0.05)), nsub=nsub)
         subj_r[roi] = obs
         if allow_rel_slope: subj_rel[roi] = sign * np.array([relative_slope(G) for G in Gs])   # positive = drift (loss of similarity / growth of distance)
-        # (a) matrix
-        ax = fig.add_subplot(gs[i, cols[0]]); M = Gs.mean(0); np.fill_diagonal(M, np.nan)
-        lo, hi = np.nanpercentile(M, [2, 98]); im = ax.imshow(M, cmap=_cmap_grey_diag(), vmin=lo, vmax=hi, interpolation="nearest")
-        ax.set_xticks([0, NSESS - 1]); ax.set_xticklabels([1, NSESS]); ax.set_yticks([0, NSESS - 1]); ax.set_yticklabels([1, NSESS])
-        ax.set_xlabel(axis_labels[0] if i == len(rois) - 1 else "", labelpad=0); ax.set_ylabel(axis_labels[1] if ylabels else "", labelpad=0)
-        for sp_ in ax.spines.values(): sp_.set_visible(False)
-        cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04); cb.set_ticks([lo, hi])
-        cb.ax.set_yticklabels([_short(lo), _short(hi)]); cb.ax.tick_params(labelsize=8, length=2); cb.outline.set_linewidth(0.4)
-        if roi_labels: ax.text(-0.62, 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11, fontweight="bold")
-        if i == 0: ax.set_title(f"mean {measure_label}")
+        # (a) matrix (cols[0] None: no matrix column; the ROI label goes on the lag panel)
+        if cols[0] is None:
+            pass
+        else:
+          ax = fig.add_subplot(gs[i, cols[0]]); M = Gs.mean(0); np.fill_diagonal(M, np.nan)
+          lo, hi = np.nanpercentile(M, [2, 98]); im = ax.imshow(M, cmap=_cmap_grey_diag(), vmin=lo, vmax=hi, interpolation="nearest")
+          ax.set_xticks([0, NSESS - 1]); ax.set_xticklabels([1, NSESS]); ax.set_yticks([0, NSESS - 1]); ax.set_yticklabels([1, NSESS])
+          ax.set_xlabel(axis_labels[0] if i == len(rois) - 1 else "", labelpad=0); ax.set_ylabel(axis_labels[1] if ylabels else "", labelpad=0)
+          for sp_ in ax.spines.values(): sp_.set_visible(False)
+          cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04); cb.set_ticks([lo, hi])
+          cb.ax.set_yticklabels([_short(lo), _short(hi)]); cb.ax.tick_params(labelsize=8, length=2); cb.outline.set_linewidth(0.4)
+          if roi_labels: ax.text(-0.62, 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11, fontweight="bold")
+          if i == 0: ax.set_title(f"mean {measure_label}")
         # (b) measure vs lag
         ax = fig.add_subplot(gs[i, cols[1]]); C = np.array([lag_curve(G) for G in Gs]); x = np.arange(1, NSESS)
         for c in C: ax.plot(x, c, color="#b5b5b5", lw=0.7, zorder=1)
@@ -688,6 +692,8 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
         ax.plot(x, mu, color=mcol, lw=1.8, zorder=3)
         _lag_axes(ax); ax.yaxis.set_major_formatter(TICKFMT); ax.set_xlabel("session lag" if i == len(rois) - 1 else "", labelpad=0)
         if i == 0: ax.set_title(f"{measure_label}\nvs session lag")
+        if cols[0] is None and roi_labels:
+            ax.text(-0.62, 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11, fontweight="bold")
         rows += [dict(model=model, roi=roi, lag=int(l), mean=m_, sem=s_) for l, m_, s_ in zip(x, mu, se)]
         # (c) permutation test
         ax = fig.add_subplot(gs[i, cols[2]])
@@ -728,7 +734,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
                     rel_slope=_between(fig.add_subplot(sub[1]), {r: 100 * v for r, v in subj_rel.items()},
                                        "% of lag-1 value\nlost per session", "Relative slope by region"))
     else:
-        sub = gs[len(rois), :].subgridspec(1, 3, width_ratios=[0.5, 1, 0.5])   # one panel, centred (relative slope undefined when the measure can be <= 0)
+        sub = gs[len(rois), :].subgridspec(1, 3, width_ratios=[0.5, 1, 0.5] if cols[0] is not None else [0.1, 1, 0.1])   # one panel, centred (relative slope undefined when the measure can be <= 0)
         betw = dict(drift_r=_between(fig.add_subplot(sub[1]), subj_r, "drift strength (r)", "Drift strength by region"))
     for r in rois:
         rows += [dict(model=model, roi=r, subject=SUBJECTS[si] if si < len(SUBJECTS) else si, drift_r=float(v),
@@ -758,7 +764,7 @@ def figure_drift_per_roi(name, get, model, key, measure_label, sign=-1.0, condit
     return meta
 
 def figure_drift_per_roi_pair(name, get, models, key, measure_label, sign=-1.0, allow_rel_slope=False,
-                              axis_labels=("test session", "train session"), level=None, title=None):
+                              axis_labels=("test session", "train session"), level=None, title=None, show_matrix=True, width=None):
     """SP and TS side by side: each block = rows ROIs (matrix | measure vs lag | permutation test) + between-ROI row
     (shown for a model only if it drifts in some ROI). models: list of (model key, label)."""
     pres = {m: _drift_pre(get, m, key, sign) for m, _ in models}
@@ -766,18 +772,28 @@ def figure_drift_per_roi_pair(name, get, models, key, measure_label, sign=-1.0, 
     if not models: print(f"skip {name}: no data"); return None
     nroi = max(len(pres[m][0]) for m, _ in models); any_drift = any(pres[m][2] for m, _ in models)
     nrow = nroi + (1 if any_drift else 0); H = 1.6 * nroi + (2.2 if any_drift else 1.0)
-    fig = plt.figure(figsize=(W_FULL * 2.0, H))
-    outer = fig.add_gridspec(1, len(models), wspace=0.1, left=0.05, right=0.99, top=1 - 1.15 / H, bottom=0.4 / H)
+    fig = plt.figure(figsize=(width or W_FULL * 2.0, H))
+    top_in = 1.15 if len(models) <= 2 else 1.45                            # two-line block headers need more room
+    outer = fig.add_gridspec(1, len(models), wspace=0.1 if show_matrix else 0.3, left=0.05 if show_matrix else 0.06, right=0.99,
+                             top=1 - top_in / H, bottom=0.4 / H)
     meta = dict(figure=name, measure=key, models=[l for _, l in models], **_DRIFT_META); rows = []
     for j, (m, lab) in enumerate(models):
         rois, pre, has_drift = pres[m]
-        gs = outer[0, j].subgridspec(nrow, 5, height_ratios=[1] * nroi + ([1.25] if any_drift else []),
-                                     width_ratios=[1, 0.62, 1.15, 0.12, 1.0], wspace=0.05, hspace=0.75)   # spacers: room for colour bar + lag-axis labels; histograms need little
+        if show_matrix:
+            gs = outer[0, j].subgridspec(nrow, 5, height_ratios=[1] * nroi + ([1.25] if any_drift else []),
+                                         width_ratios=[1, 0.62, 1.15, 0.12, 1.0], wspace=0.05, hspace=0.75)   # spacers: room for colour bar + lag-axis labels
+            cols_ = (0, 2, 4)
+        else:                                                                # no matrix: lag curve | permutation test
+            gs = outer[0, j].subgridspec(nrow, 3, height_ratios=[1] * nroi + ([1.25] if any_drift else []),
+                                         width_ratios=[1.15, 0.1, 0.9], wspace=0.05, hspace=0.75)
+            cols_ = (None, 0, 2)
         mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, any_drift,
-                                     roi_labels=(j == 0), ylabels=(j == 0), cols=(0, 2, 4))
+                                     roi_labels=(j == 0), ylabels=(j == 0), cols=cols_)
         meta[lab] = mm; rows += rr
         bb = outer[0, j].get_position(fig)
-        fig.text((bb.x0 + bb.x1) / 2, 1 - 0.58 / H, LABEL.get(m) or CTRL_HEADER.get(m, lab), ha="center", va="bottom", fontsize=11.5, fontweight="bold")   # block header: full model name
+        hdr = LABEL.get(m) or CTRL_HEADER.get(m, lab)
+        if len(models) > 2: hdr = CTRL_HEADER2.get(m, textwrap.fill(hdr, 30))   # narrow blocks: header on two lines
+        fig.text((bb.x0 + bb.x1) / 2, 1 - (0.58 if len(models) <= 2 else 0.95) / H, hdr, ha="center", va="bottom", fontsize=11.5 if len(models) <= 2 else 10.5, fontweight="bold")   # block header: full model name
         print(f"{name} {lab}: " + "; ".join(f"{r} r={stats[r]['mean']:.3f} q={stats[r]['q']:.3g}" for r in rois))
     fig.suptitle(title or f"{level + ': ' if level else ''}{measure_label}", fontsize=13, fontweight="bold", y=1 - 0.02 / H)
     save_fig(fig, name, meta, rows); plt.show()
@@ -793,8 +809,13 @@ CONDITIONS = [("SP_raw", "SP", "SP", True), ("TS_raw", "TS", "TS", True),
 CTRL_HEADER = {"SP zeroMean": "SP, session mean removed", "SP equalStd": "SP, variance equalized across sessions",
                "SP background": "SP, images on a gray background", "SP matched voxels": "SP, matched voxel count across regions",
                "SP 6 levels": "SP, 6 spatial-frequency levels (26 predictors)"}   # block headers of the control figures
+CTRL_HEADER2 = {"SP": "Steerable pyramid (SP)\n18 predictors, main analysis", "SP 6 levels": "SP, 6 spatial-frequency\nlevels (26 predictors)",
+                "SP background": "SP, images on a\ngray background", "SP matched voxels": "SP, matched voxel\ncount across regions",
+                "SP zeroMean": "SP, session mean\nremoved", "SP equalStd": "SP, variance equalized\nacross sessions"}
 CTRL_SHORT = {"SP zeroMean": "session mean removed", "SP equalStd": "variance equalized", "SP background": "gray background",
               "SP matched voxels": "matched voxel count", "SP 6 levels": "6 spatial-frequency levels"}
+CTRL_GROUPS = [("SP_controls", ["SP", "SP 6 levels", "SP background", "SP matched voxels"], "in the SP control analyses"),
+               ("SP_normalization", ["SP", "SP zeroMean", "SP equalStd"], "under response normalization (SP)")]
 LEVEL = {"SV": "Single-voxel drift", "POP": "Population drift", "RDM": "Representational-geometry drift"}
 
 # measures: (file tag, key, label, sign (+1: drift = increase), relative slope allowed?)
@@ -830,14 +851,17 @@ def run_drift_figures(prefix, get, measures, main=True, only=None, axis_labels=(
             out[("SP_TS", mtag)] = figure_drift_per_roi_pair(f"{prefix}_SP_TS_{mtag}", get, pair, key, mlab, sign, rel, axis_labels,
                                                              level=LEVEL.get(prefix))
         return out
-    for tag, model, label, is_main in CONDITIONS:                           # controls: the main SP model | the SP control, side by side
-        if is_main != main or (only and tag not in only): continue
-        for mtag, key, mlab, sign, rel in measures:
-            if mtag == "pearson": continue   # controls: cvR² only (r shows no drift in the main analysis; unchanged by mean/variance scaling)
-            pair = [("SP", "SP"), (model, label)] if model != "SP" else [(model, label)]
-            ttl = f"{LEVEL.get(prefix, prefix)}, SP control ({CTRL_SHORT.get(model, label)}): {mlab}"
-            out[(tag, mtag)] = figure_drift_per_roi_pair(f"{prefix}_SP_vs_{tag}_{mtag}", get, pair, key, mlab, sign, rel, axis_labels,
-                                                         level=LEVEL.get(prefix), title=ttl)
+    # controls: the main SP model and its controls side by side, without the matrix column; first measure only (cvR² for single voxel:
+    # r shows no drift in the main analysis and is unchanged by per-session mean/variance scaling)
+    lab = {m: l for _, m, l, _ in CONDITIONS}
+    mtag, key, mlab, sign, rel = measures[0]
+    for gname, members, gtitle in CTRL_GROUPS:
+        tags = {m: t for t, m, _, _ in CONDITIONS}
+        mem = [m for m in members if m == "SP" or not only or tags[m] in only]
+        if len(mem) < 2: continue
+        out[(gname, mtag)] = figure_drift_per_roi_pair(f"{prefix}_{gname}_{mtag}", get, [(m, lab[m]) for m in mem], key, mlab, sign, rel,
+                                                       axis_labels, level=LEVEL.get(prefix), show_matrix=False, width=W_FULL * 2.1,
+                                                       title=f"{LEVEL.get(prefix, prefix)} {gtitle}: {mlab}")
     return out
 
 
