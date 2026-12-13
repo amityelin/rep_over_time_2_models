@@ -1139,3 +1139,165 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_exam
         axS.set_aspect("auto"); axS.set_xlim(0, 10); axS.set_ylim(-0.6, 7)
     save_fig(fig, name, meta, []); plt.show()
     return meta
+
+
+# ==== Follow-up checks (F7): session quality as a confound; the scale of Euclidean distances ====
+BAD_SESSIONS = list(range(19, 25))          # 0-based: sessions 20-25, the shared quality dip (Fig. S6)
+
+def _resid(y, X):
+    X = np.column_stack([np.ones(len(y))] + [np.asarray(x, float) for x in X])
+    return y - X @ np.linalg.lstsq(X, y, rcond=None)[0]
+
+def drift_generic(Gs, sign, keep=None, qs=None, nperm=NPERM, seed=0):
+    """Drift strength per subject on a subset of sessions (keep, 0-based; lag = true session distance), optionally as the
+    partial correlation with lag controlling for session quality (q_i + q_j; qs = per-subject vectors of length NSESS).
+    Null: the order of the kept sessions is permuted (matrix and quality move together; lag stays), same orders for all
+    subjects; one-sided p on the group mean, p = (k+1)/(N+1)."""
+    keep = np.arange(NSESS) if keep is None else np.asarray(keep)
+    n = len(keep); L = np.abs(np.subtract.outer(keep, keep)).astype(float); off = ~np.eye(n, dtype=bool)
+    rng = np.random.default_rng(seed); perms = [np.arange(n)] + [rng.permutation(n) for _ in range(nperm)]
+    def stat(G, q, p):
+        y = G[np.ix_(p, p)][off]
+        if q is None: return sign * np.corrcoef(y, L[off])[0, 1]
+        qq = q[p]; c = np.add.outer(qq, qq)[off]
+        return sign * np.corrcoef(_resid(y, [c]), _resid(L[off], [c]))[0, 1]
+    vals = np.array([[stat(np.asarray(G, float)[np.ix_(keep, keep)], None if qs is None else np.asarray(qs[s], float)[keep], p)
+                      for p in perms] for s, G in enumerate(Gs)])           # subjects x (1 + nperm)
+    obs, null = vals[:, 0], vals[:, 1:].mean(0)
+    return dict(subj=obs, mean=float(obs.mean()), p=float((np.sum(null >= obs.mean()) + 1) / (nperm + 1)))
+
+def quality_partial(Gs, qs):
+    """Per subject: partial correlation of the cell values with session quality (q_i + q_j), controlling for lag."""
+    out = []
+    for G, q in zip(Gs, qs):
+        G = np.asarray(G, float); q = np.asarray(q, float); c = np.add.outer(q, q)[OFF]
+        out.append(np.corrcoef(_resid(G[OFF], [lag[OFF]]), _resid(c, [lag[OFF]]))[0, 1])
+    return np.array(out)
+
+CHECK_MEASURES = [("Single voxel", "sv", "val_r2", "Single voxel, cvR²", -1.0), ("Single voxel", "sv", "val_cc", "Single voxel, Pearson's r", -1.0),
+                  ("Population", "pop", "Population response similarity", "Population, similarity", -1.0)] + \
+                 [("Representational geometry", "pop", k, MEASURE_TITLE[t].replace("RDMs ", "RDM ").replace(" compared with ", ", "), s)
+                  for t, k, _, s, _ in RDM_MEASURES_D]
+
+def quality_checks(name, SV, P, models=("SP", "TS"), bad=BAD_SESSIONS):
+    """Check 1: is drift explained by session quality? Per measure, model and ROI: drift strength as in the main
+    analysis; after partialling out the quality of the two sessions (within-session R2, q_i + q_j); and without the
+    sessions of the quality dip. FDR across ROIs within each measure, model and version."""
+    keep = [s for s in range(NSESS) if s not in set(bad)]
+    rows, res = [], {}
+    for lvl, src, key, lab, sign in CHECK_MEASURES:
+        for m in models:
+            for roi in ROIS:
+                Gs = SV.get((m, roi, key)) if src == "sv" else P.get((m, key, roi))
+                Q = SV.get((m, roi, "val_r2"))
+                if Gs is None or Q is None: continue
+                qs = [np.diag(np.asarray(G, float)) for G in Q][:len(Gs)]
+                a = drift_generic(Gs, sign); b = drift_generic(Gs, sign, qs=qs); c = drift_generic(Gs, sign, keep=keep)
+                qp = quality_partial(Gs, qs)
+                res[(lab, m, roi)] = dict(level=lvl, plain=a, quality=b, excl=c, quality_r=qp)
+        for m in models:
+            for v in ("plain", "quality", "excl"):
+                ks = [k for k in res if k[0] == lab and k[1] == m]
+                for k, q in zip(ks, fdr_bh([res[k][v]["p"] for k in ks])): res[k][v]["q"] = float(q)
+    for (lab, m, roi), d in res.items():
+        rows.append(dict(level=d["level"], measure=lab, model=m, roi=roi,
+                         drift_r=d["plain"]["mean"], q=d["plain"]["q"],
+                         drift_r_quality_controlled=d["quality"]["mean"], q_quality_controlled=d["quality"]["q"],
+                         drift_r_without_sessions_20_25=d["excl"]["mean"], q_without_sessions_20_25=d["excl"]["q"],
+                         cell_vs_quality_partial_r=float(np.mean(d["quality_r"]))))
+    labs = list(dict.fromkeys(k[0] for k in res))
+    fig, axs = plt.subplots(len(labs), len(models), figsize=(W_FULL * 1.25, 1.75 * len(labs) + 1.0), squeeze=False, sharex=True)
+    marks = []
+    vers = [("plain", "as in the main analysis", "o", 1.0, True), ("quality", "session quality accounted for", "s", 0.75, True),
+            ("excl", "without sessions 20–25", "D", 0.5, False)]
+    for i, lab in enumerate(labs):
+        for j, m in enumerate(models):
+            ax = axs[i, j]; c0 = COL[model_base(m)]
+            for k_, (v, vl, mk, sh, filled) in enumerate(vers):
+                xs = np.arange(len(ROIS)) + (k_ - 1) * 0.22
+                mu = [res[(lab, m, r)][v]["mean"] if (lab, m, r) in res else np.nan for r in ROIS]
+                se = [sem(res[(lab, m, r)][v]["subj"]) if (lab, m, r) in res else np.nan for r in ROIS]
+                col = mpl.colors.to_hex(sh * np.array(mpl.colors.to_rgb(c0)) + (1 - sh) * np.ones(3))
+                ax.errorbar(xs, mu, yerr=se, fmt=mk, ms=4.5, color=col, mfc=col if filled else "white", mew=1.1, capsize=0, lw=1.0)
+                marks.append((ax, xs, mu, se, [res[(lab, m, r)][v]["q"] if (lab, m, r) in res else 1.0 for r in ROIS]))
+            ax.axhline(0, color="#999999", lw=0.5, zorder=0)
+            ax.set_xticks(range(len(ROIS))); ax.set_xticklabels(ROIS); ax.yaxis.set_major_formatter(TICKFMT)
+            if j == 0: ax.set_ylabel(lab.replace(", ", ",\n") + "\ndrift (r)", fontsize=8, linespacing=1.1)
+            if i == 0: ax.set_title(LABEL.get(m, m), fontsize=10)
+    for ax, xs, mu, se, qv in marks:                                         # * above each version that drifts (FDR q < 0.05)
+        lo_, hi_ = ax.get_ylim(); pad = 0.04 * (hi_ - lo_)
+        for x_, m_, s_, q_ in zip(xs, mu, se, qv):
+            if q_ < 0.05 and np.isfinite(m_): ax.text(x_, m_ + (s_ if np.isfinite(s_) else 0) + pad, "*", ha="center", va="center", fontsize=8.5)
+        ax.set_ylim(lo_, hi_ + 2 * pad)
+    h = [plt.Line2D([], [], marker=mk, ls="none", color="#555555", mfc="#555555" if f else "white", ms=5) for _, _, mk, _, f in vers]
+    fig.legend(h, [vl for _, vl, _, _, _ in vers], loc="lower center", ncol=3, frameon=False, fontsize=8.5)
+    fig.suptitle("Drift after accounting for session quality", fontsize=12, fontweight="bold")
+    plt.tight_layout(rect=(0, 0.04, 1, 0.97))
+    meta = dict(figure=name, quality="within-session R2 of each session (diagonal of the single-voxel cvR2 matrix, same model and ROI)",
+                quality_controlled="partial correlation of the cell values with lag, controlling for q_i + q_j; null permutes session order (quality moves with its session)",
+                excluded_sessions=[s + 1 for s in bad], star="* q < 0.05, FDR across ROIs within measure, model and version")
+    save_fig(fig, name, meta, rows); plt.show()
+    return res
+
+def euclid_scale(load_sim, models=("SP", "TS"), subjects=None, rois=None):
+    """Per model, subject and ROI, from the simulated responses: per-session mean Euclidean distance between images and the
+    session x session RMSE between RDMs, raw and after dividing each session's RDM by its mean distance (scale-free)."""
+    from scipy.spatial.distance import pdist
+    out = {}
+    for m in models:
+        for roi in (rois or ROIS):
+            for s in (subjects or SUBJECTS):
+                try: X = np.asarray(load_sim(m, s, roi), float)[:, :NSESS]
+                except FileNotFoundError: continue
+                D = np.array([pdist(X[:, k, :].T) for k in range(X.shape[1])])     # sessions x image pairs
+                mdist = D.mean(1); Dn = D / mdist[:, None]
+                rm = lambda A: np.sqrt(((A[:, None, :] - A[None, :, :]) ** 2).mean(-1))
+                out.setdefault((m, roi), dict(mdist=[], raw=[], scaled=[]))
+                out[(m, roi)]["mdist"].append(mdist); out[(m, roi)]["raw"].append(rm(D)); out[(m, roi)]["scaled"].append(rm(Dn))
+    return out
+
+def scale_checks(name, E, SV, models=("SP", "TS")):
+    """Check 2: is the Euclidean RMSE drift a change in the overall size of the distances? Top: mean Euclidean distance per
+    session (relative to each subject's mean; mean +- SEM), trend over sessions and correlation with session quality.
+    Bottom: drift strength of the Euclidean RMSE, raw vs with each session's RDM divided by its mean distance."""
+    x = np.arange(1, NSESS + 1); rows, stats_ = [], {}
+    fig, axs = plt.subplots(2, len(ROIS), figsize=(W_FULL * 1.25, 4.6), squeeze=False)
+    for j, roi in enumerate(ROIS):
+        ax = axs[0, j]
+        for m in models:
+            if (m, roi) not in E: continue
+            Mn = np.array([v / v.mean() for v in E[(m, roi)]["mdist"]]); mu, se = Mn.mean(0), sem(Mn)
+            ax.fill_between(x, mu - se, mu + se, color=COL[model_base(m)], alpha=0.2, lw=0)
+            ax.plot(x, mu, color=COL[model_base(m)], marker=MARK.get(m, "o"), ms=2.5, lw=1.2)
+            tr = [np.corrcoef(v, x)[0, 1] for v in E[(m, roi)]["mdist"]]
+            Q = SV.get((m, roi, "val_r2")); qr = [np.corrcoef(v, np.diag(np.asarray(G, float)))[0, 1] for v, G in zip(E[(m, roi)]["mdist"], Q)] if Q is not None else []
+            null = np.array([np.mean([np.corrcoef(v[p], x)[0, 1] for v in E[(m, roi)]["mdist"]]) for p in PERMS])
+            ptr = (np.sum(np.abs(null) >= abs(np.mean(tr))) + 1) / (len(null) + 1)
+            raw = drift_generic(E[(m, roi)]["raw"], +1.0); sc = drift_generic(E[(m, roi)]["scaled"], +1.0)
+            stats_[(m, roi)] = dict(trend_r=float(np.mean(tr)), trend_p=float(ptr), quality_r=float(np.mean(qr)) if qr else np.nan,
+                                    rmse_raw=raw, rmse_scale_free=sc)
+            rows.append(dict(model=m, roi=roi, mean_distance_trend_r=float(np.mean(tr)), trend_p=float(ptr),
+                             mean_distance_vs_quality_r=float(np.mean(qr)) if qr else np.nan,
+                             rmse_drift_raw=raw["mean"], p_raw=raw["p"], rmse_drift_scale_free=sc["mean"], p_scale_free=sc["p"]))
+        ax.axhline(1, color="#999999", lw=0.5, zorder=0); ax.set_title(roi); ax.set_xticks([1, 10, 20, NSESS]); ax.yaxis.set_major_formatter(TICKFMT)
+        ax.set_xlabel("session", labelpad=0)
+        if j == 0: ax.set_ylabel("mean Euclidean distance\n(relative to subject mean)", fontsize=8.5)
+        ax = axs[1, j]
+        for k_, m in enumerate(models):
+            if (m, roi) not in stats_: continue
+            for v_, (key_, filled) in enumerate([("rmse_raw", True), ("rmse_scale_free", False)]):
+                d = stats_[(m, roi)][key_]; xx = k_ * 0.9 + v_ * 0.35
+                ax.errorbar(xx, d["mean"], yerr=sem(d["subj"]), fmt=MARK.get(m, "o"), ms=5, color=COL[model_base(m)],
+                            mfc=COL[model_base(m)] if filled else "white", mew=1.1, capsize=0)
+                ax.text(xx, d["mean"] + sem(d["subj"]) + 0.01, fmt_p(d["p"]).replace(" ", ""), ha="center", va="bottom", fontsize=6.5, rotation=90)
+        ax.axhline(0, color="#999999", lw=0.5, zorder=0); ax.set_xticks([0.175, 1.075]); ax.set_xticklabels([model_base(m) for m in models])
+        ax.set_xlim(-0.4, 1.5); ax.yaxis.set_major_formatter(TICKFMT)
+        if j == 0: ax.set_ylabel("Euclidean RMSE\ndrift strength (r)", fontsize=8.5)
+    h = [plt.Line2D([], [], marker="o", ls="none", color="#555555", ms=5), plt.Line2D([], [], marker="o", ls="none", color="#555555", mfc="white", ms=5)]
+    fig.legend(h, ["distances as computed", "each session's distances divided by their mean"], loc="lower center", ncol=2, frameon=False, fontsize=8.5)
+    fig.suptitle("Is the Euclidean RMSE drift a change in the size of the distances?", fontsize=12, fontweight="bold")
+    plt.tight_layout(rect=(0, 0.06, 1, 0.96))
+    meta = dict(figure=name, trend="per subject r(mean distance, session number), group mean, two-sided session-order permutation test",
+                quality="per subject r(mean distance, within-session R2)", drift="session-order permutation test as in the main analysis (sign: increase = drift)")
+    save_fig(fig, name, meta, rows); plt.show()
+    return stats_
