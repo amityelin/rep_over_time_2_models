@@ -644,7 +644,7 @@ def _drift_pre(get, model, key, sign):
     return rois, pre, bool(rois) and bool(np.any(fdr_bh(p_pre) < 0.05))
 
 def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, show_between_row,
-                 roi_labels=True, ylabels=True):
+                 roi_labels=True, ylabels=True, cols=(0, 1, 2)):
     """Draw one model's per-ROI rows (matrix | measure vs lag | permutation test) into gs, plus the between-ROI row
     (only if this model drifts in some ROI; comparing drift across regions is meaningless otherwise, cf. Roth & Merriam Fig. 1F)."""
     rows, stats, subj_r, subj_rel, perm_axes = [], {}, {}, {}, {}
@@ -659,7 +659,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
         subj_r[roi] = obs
         if allow_rel_slope: subj_rel[roi] = sign * np.array([relative_slope(G) for G in Gs])   # positive = drift (loss of similarity / growth of distance)
         # (a) matrix
-        ax = fig.add_subplot(gs[i, 0]); M = Gs.mean(0); np.fill_diagonal(M, np.nan)
+        ax = fig.add_subplot(gs[i, cols[0]]); M = Gs.mean(0); np.fill_diagonal(M, np.nan)
         lo, hi = np.nanpercentile(M, [2, 98]); im = ax.imshow(M, cmap=_cmap_grey_diag(), vmin=lo, vmax=hi, interpolation="nearest")
         ax.set_xticks([0, NSESS - 1]); ax.set_xticklabels([1, NSESS]); ax.set_yticks([0, NSESS - 1]); ax.set_yticklabels([1, NSESS])
         ax.set_xlabel(axis_labels[0] if i == len(rois) - 1 else "", labelpad=0); ax.set_ylabel(axis_labels[1] if ylabels else "", labelpad=0)
@@ -669,7 +669,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
         if roi_labels: ax.text(-0.62, 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11, fontweight="bold")
         if i == 0: ax.set_title(f"mean {measure_label}")
         # (b) measure vs lag
-        ax = fig.add_subplot(gs[i, 1]); C = np.array([lag_curve(G) for G in Gs]); x = np.arange(1, NSESS)
+        ax = fig.add_subplot(gs[i, cols[1]]); C = np.array([lag_curve(G) for G in Gs]); x = np.arange(1, NSESS)
         for c in C: ax.plot(x, c, color="#b5b5b5", lw=0.7, zorder=1)
         mu, se = C.mean(0), sem(C)
         ax.fill_between(x, mu - se, mu + se, color=mcol, alpha=0.25, lw=0, zorder=2)
@@ -678,7 +678,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
         if i == 0: ax.set_title(f"{measure_label}\nvs session lag")
         rows += [dict(model=model, roi=roi, lag=int(l), mean=m_, sem=s_) for l, m_, s_ in zip(x, mu, se)]
         # (c) permutation test
-        ax = fig.add_subplot(gs[i, 2])
+        ax = fig.add_subplot(gs[i, cols[2]])
         ax.hist(g_null, bins=30, color="#c8c8c8", edgecolor="none")
         ax.axvline(g_obs, color=mcol, lw=2)
         ax.axvline(0, color="#999999", lw=0.5, zorder=0)
@@ -759,10 +759,10 @@ def figure_drift_per_roi_pair(name, get, models, key, measure_label, sign=-1.0, 
     meta = dict(figure=name, measure=key, models=[l for _, l in models], **_DRIFT_META); rows = []
     for j, (m, lab) in enumerate(models):
         rois, pre, has_drift = pres[m]
-        gs = outer[0, j].subgridspec(nrow, 3, height_ratios=[1] * nroi + ([1.25] if any_drift else []), width_ratios=[1, 1.15, 1.0],
-                                     wspace=0.85, hspace=0.6)
+        gs = outer[0, j].subgridspec(nrow, 5, height_ratios=[1] * nroi + ([1.25] if any_drift else []),
+                                     width_ratios=[1, 0.62, 1.15, 0.12, 1.0], wspace=0.05, hspace=0.6)   # spacers: room for colour bar + lag-axis labels; histograms need little
         mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, any_drift,
-                                     roi_labels=(j == 0), ylabels=(j == 0))
+                                     roi_labels=(j == 0), ylabels=(j == 0), cols=(0, 2, 4))
         meta[lab] = mm; rows += rr
         bb = outer[0, j].get_position(fig)
         fig.text((bb.x0 + bb.x1) / 2, 1 - 0.58 / H, LABEL.get(m, lab), ha="center", va="bottom", fontsize=11.5, fontweight="bold")   # block header: full model name
