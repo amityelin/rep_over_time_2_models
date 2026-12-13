@@ -833,7 +833,7 @@ def run_drift_figures(prefix, get, measures, main=True, only=None, axis_labels=(
     for tag, model, label, is_main in CONDITIONS:                           # controls: the main SP model | the SP control, side by side
         if is_main != main or (only and tag not in only): continue
         for mtag, key, mlab, sign, rel in measures:
-            if tag in ("SP_zeroMean", "SP_equalStd") and mtag == "pearson": continue   # r is unchanged by per-session mean/variance scaling: identical to raw
+            if mtag == "pearson": continue   # controls: cvR² only (r shows no drift in the main analysis; unchanged by mean/variance scaling)
             pair = [("SP", "SP"), (model, label)] if model != "SP" else [(model, label)]
             ttl = f"{LEVEL.get(prefix, prefix)}, SP control ({CTRL_SHORT.get(model, label)}): {mlab}"
             out[(tag, mtag)] = figure_drift_per_roi_pair(f"{prefix}_SP_vs_{tag}_{mtag}", get, pair, key, mlab, sign, rel, axis_labels,
