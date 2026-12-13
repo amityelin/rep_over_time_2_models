@@ -1443,12 +1443,12 @@ def baseline_checks(name, Dc):
             Bc = (Bv - Bv.mean(0)) / (Bv.std(0) + 1e-12); Lc = (Lo - Lo.mean()) / Lo.std()
             vox_drift = (Bc * Lc[:, None]).mean(0)                          # per-voxel drift of the baseline term
             ok = np.isfinite(vox_drift) & np.isfinite(d["ecc"]) & np.isfinite(d["pr2"])
-            g = np.median(d["sd"], axis=1); qm = np.median(np.clip(d["q_sp"], 0, None), axis=1)
+            g = np.median(d["sd"], axis=1); qm = np.nanmedian(np.clip(d["q_sp"], 0, None), axis=1)
             mabs = np.median(d["m"], axis=1)
             out.setdefault(roi, []).append(dict(
                 shared_additive=add, shared_pc1=pc1,
                 vox_drift_vs_ecc=spearmanr(vox_drift[ok], d["ecc"][ok])[0], vox_drift_vs_prf_r2=spearmanr(vox_drift[ok], d["pr2"][ok])[0],
-                gain_trend=np.corrcoef(g, x)[0, 1], gain_vs_quality=np.corrcoef(g, qm)[0, 1],
+                gain_trend=np.corrcoef(g, x)[0, 1], gain_vs_quality=(lambda ok: np.corrcoef(g[ok], qm[ok])[0, 1])(np.isfinite(qm) & np.isfinite(g)),
                 region_mean_trend=np.corrcoef(mabs, x)[0, 1], gain_series=g / g.mean(), mean_series=mabs))
     for roi, L_ in baseline_vs_gain(Dc).items():
         for k in ["r_mean_signal_sd", "r_mean_sd", "mean_change_vs_sd_change"]:
