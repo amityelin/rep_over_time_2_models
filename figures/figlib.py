@@ -410,7 +410,7 @@ def _matrix_panel(ax, Gs, title, cbar_label, axis_labels=True, names=("session",
     ax.set_title(f"{title}\n{cbar_label}", fontsize=9.5, linespacing=1.2)
     for sp_ in ax.spines.values(): sp_.set_visible(False)
     cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04); cb.ax.tick_params(labelsize=8, width=0.5, length=2)
-    cb.set_ticks([lo, hi]); cb.ax.set_yticklabels([_short(lo), _short(hi)]); cb.outline.set_linewidth(0.4)
+    cb.set_ticks([lo, hi]); cb.ax.set_yticklabels(_short2(lo, hi)); cb.outline.set_linewidth(0.4)
     return M
 
 def _delta_panel(ax, get, model, key, title, ylabel):
@@ -646,6 +646,14 @@ def _short(v):
     if "." in t: t = t.rstrip("0").rstrip(".")                               # 0.30 -> 0.3, 0.60 -> 0.6
     return t.replace("-", "−")
 
+def _short2(lo, hi):
+    """Colour-bar end labels: as _short, with more decimals when the two ends would otherwise print the same (0.020 vs 0.026)."""
+    a, b = _short(lo), _short(hi)
+    for d in range(3, 7):
+        if a != b: break
+        a, b = [(f"{v:.{d}f}".rstrip("0").rstrip(".")).replace("-", "−") for v in (lo, hi)]
+    return [a, b]
+
 def _p_text(p, nperm):
     return f"p < {1 / (nperm + 1):.3f}" if p <= 1 / (nperm + 1) else f"p = {p:.3f}"
 
@@ -681,7 +689,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
           ax.set_xlabel(axis_labels[0] if i == len(rois) - 1 else "", labelpad=0); ax.set_ylabel(axis_labels[1] if ylabels else "", labelpad=0)
           for sp_ in ax.spines.values(): sp_.set_visible(False)
           cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04); cb.set_ticks([lo, hi])
-          cb.ax.set_yticklabels([_short(lo), _short(hi)]); cb.ax.tick_params(labelsize=8, length=2); cb.outline.set_linewidth(0.4)
+          cb.ax.set_yticklabels(_short2(lo, hi)); cb.ax.tick_params(labelsize=8, length=2); cb.outline.set_linewidth(0.4)
           if roi_labels: ax.text(-0.62, 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11, fontweight="bold")
           if i == 0: ax.set_title(f"mean {measure_label}")
         # (b) measure vs lag
@@ -830,10 +838,12 @@ LEVEL = {"SV": "Single-voxel drift", "POP": "Population drift", "RDM": "Represen
 SV_MEASURES = [("cvR2", "val_r2", "cvR²", -1.0, False), ("pearson", "val_cc", "Pearson's r", -1.0, True)]
 POP_MEASURES_D = [("popsim", "Population response similarity", "similarity (r)", -1.0, True)]
 MEASURE_TITLE = {"popsim": "similarity of population responses (r)"}       # figure titles, where the axis label is shortened
-RDM_MEASURES_D = [("rdm_corr_spearman", "RDM (1−r), Spearman", "RDM 1−r, Spearman ρ", -1.0, True),
-                  ("rdm_eucl_spearman", "RDM (Euclidean), Spearman", "RDM Euclidean, Spearman ρ", -1.0, True),
-                  ("rdm_corr_rmse", "RDM (1−r), RMSE", "RDM 1−r, RMSE", +1.0, True),
-                  ("rdm_eucl_rmse", "RDM (Euclidean), RMSE", "RDM Euclidean, RMSE", +1.0, True)]
+RDM_MEASURES_D = [("rdm_corr_spearman", "RDM (1−r), Spearman", "Spearman ρ", -1.0, True),
+                  ("rdm_eucl_spearman", "RDM (Euclidean), Spearman", "Spearman ρ", -1.0, True),
+                  ("rdm_corr_rmse", "RDM (1−r), RMSE", "RMSE", +1.0, True),
+                  ("rdm_eucl_rmse", "RDM (Euclidean), RMSE", "RMSE", +1.0, True)]
+MEASURE_TITLE.update({"rdm_corr_spearman": "RDMs (1 − r) compared with Spearman ρ", "rdm_eucl_spearman": "RDMs (Euclidean) compared with Spearman ρ",
+                      "rdm_corr_rmse": "RDMs (1 − r) compared with RMSE", "rdm_eucl_rmse": "RDMs (Euclidean) compared with RMSE"})
 
 def with_matched(D, Dm):
     """Add the SP matched-voxel-count results of Dm to D under the model name 'SP matched voxels'."""
@@ -1062,7 +1072,7 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_exam
             G = np.nanmean(np.asarray(Gs, float), 0); M = G.copy(); np.fill_diagonal(M, np.nan)
             lo, hi = np.nanpercentile(M, [2, 98])
             im = axM.imshow(M, cmap=_cmap_grey_diag(), vmin=lo, vmax=hi, interpolation="nearest")
-            cb = plt.colorbar(im, ax=axM, fraction=0.046, pad=0.04); cb.set_ticks([lo, hi]); cb.ax.set_yticklabels([_short(lo), _short(hi)])
+            cb = plt.colorbar(im, ax=axM, fraction=0.046, pad=0.04); cb.set_ticks([lo, hi]); cb.ax.set_yticklabels(_short2(lo, hi))
             cb.ax.tick_params(labelsize=8, length=2); cb.set_label(cl, fontsize=8.5, labelpad=-4); cb.outline.set_linewidth(0.4)
         axM.set_xticks([0, NSESS - 1]); axM.set_xticklabels([1, NSESS]); axM.set_yticks([0, NSESS - 1]); axM.set_yticklabels([1, NSESS])
         axM.set_xlabel(names[0], labelpad=0); axM.set_ylabel(names[1], labelpad=0)
