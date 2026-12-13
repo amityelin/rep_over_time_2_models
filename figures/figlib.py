@@ -862,7 +862,7 @@ def run_drift_figures(prefix, get, measures, main=True, only=None, axis_labels=(
         if mtag == "pearson": continue
         mem = [m for m in members if m == "SP" or not only or tags[m] in only]
         if len(mem) < 2: continue
-        out[(gname, mtag)] = figure_drift_per_roi_pair(f"{prefix}_{gname}_{mtag}", get, [(m, lab[m]) for m in mem], key, mlab, sign, rel,
+        out[(gname, mtag)] = figure_drift_per_roi_pair(f"{prefix}_{gname}_{mtag}", get, [(m, lab[m]) for m in mem], key, mlab, sign, False,   # narrow blocks: drift strength by region only
                                                        axis_labels, level=LEVEL.get(prefix), show_matrix=False, width=W_FULL * 2.1,
                                                        title=f"{LEVEL.get(prefix, prefix)} {gtitle}: {MEASURE_TITLE.get(mtag, mlab)}")
     return out
