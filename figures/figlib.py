@@ -1050,7 +1050,7 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_exam
             ("Population: response similarity", (model, "Population response similarity", get_pop), "mean r", ("session", "session"),
              "cell = r between two sessions' predicted\npatterns (mean over 100 images)"),
             ("Representational geometry (RDM)", (model, "RDM (1−r), Spearman", get_pop), "Spearman ρ", ("session", "session"),
-             "cell = Spearman ρ between two sessions' RDMs\n(all 100 images; yellow = similar)")]
+             "cell = Spearman ρ between two sessions' RDMs\n(all 100 images)")]
     meta = dict(figure=name, model=model, roi=roi, matrices="group mean over subjects; schematic panels are illustrations, not data")
     for r, (title, (m, key, get), cl, names, foot) in enumerate(rows):
         axS = fig.add_subplot(gs[r, 0]); axS.set_xlim(0, 10); axS.set_ylim(-0.6, 7); axS.axis("off")
