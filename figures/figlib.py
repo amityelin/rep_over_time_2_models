@@ -820,7 +820,8 @@ LEVEL = {"SV": "Single-voxel drift", "POP": "Population drift", "RDM": "Represen
 
 # measures: (file tag, key, label, sign (+1: drift = increase), relative slope allowed?)
 SV_MEASURES = [("cvR2", "val_r2", "cvR²", -1.0, False), ("pearson", "val_cc", "Pearson's r", -1.0, True)]
-POP_MEASURES_D = [("popsim", "Population response similarity", "population similarity (r)", -1.0, True)]
+POP_MEASURES_D = [("popsim", "Population response similarity", "similarity (r)", -1.0, True)]
+MEASURE_TITLE = {"popsim": "similarity of population responses (r)"}       # figure titles, where the axis label is shortened
 RDM_MEASURES_D = [("rdm_corr_spearman", "RDM (1−r), Spearman", "RDM 1−r, Spearman ρ", -1.0, True),
                   ("rdm_eucl_spearman", "RDM (Euclidean), Spearman", "RDM Euclidean, Spearman ρ", -1.0, True),
                   ("rdm_corr_rmse", "RDM (1−r), RMSE", "RDM 1−r, RMSE", +1.0, True),
@@ -849,19 +850,20 @@ def run_drift_figures(prefix, get, measures, main=True, only=None, axis_labels=(
         pair = [(model, label) for tag, model, label, is_main in CONDITIONS if is_main]
         for mtag, key, mlab, sign, rel in measures:
             out[("SP_TS", mtag)] = figure_drift_per_roi_pair(f"{prefix}_SP_TS_{mtag}", get, pair, key, mlab, sign, rel, axis_labels,
-                                                             level=LEVEL.get(prefix))
+                                                             level=LEVEL.get(prefix),
+                                                             title=f"{LEVEL.get(prefix, prefix)}: {MEASURE_TITLE.get(mtag, mlab)}")
         return out
-    # controls: the main SP model and its controls side by side, without the matrix column; first measure only (cvR² for single voxel:
-    # r shows no drift in the main analysis and is unchanged by per-session mean/variance scaling)
+    # controls: the main SP model and its controls side by side, without the matrix column; every measure except single-voxel
+    # Pearson's r (no drift in the main analysis; unchanged by per-session mean/variance scaling)
     lab = {m: l for _, m, l, _ in CONDITIONS}
-    mtag, key, mlab, sign, rel = measures[0]
-    for gname, members, gtitle in CTRL_GROUPS:
-        tags = {m: t for t, m, _, _ in CONDITIONS}
+    tags = {m: t for t, m, _, _ in CONDITIONS}
+    for (mtag, key, mlab, sign, rel), (gname, members, gtitle) in [(ms, g) for ms in measures for g in CTRL_GROUPS]:
+        if mtag == "pearson": continue
         mem = [m for m in members if m == "SP" or not only or tags[m] in only]
         if len(mem) < 2: continue
         out[(gname, mtag)] = figure_drift_per_roi_pair(f"{prefix}_{gname}_{mtag}", get, [(m, lab[m]) for m in mem], key, mlab, sign, rel,
                                                        axis_labels, level=LEVEL.get(prefix), show_matrix=False, width=W_FULL * 2.1,
-                                                       title=f"{LEVEL.get(prefix, prefix)} {gtitle}: {mlab}")
+                                                       title=f"{LEVEL.get(prefix, prefix)} {gtitle}: {MEASURE_TITLE.get(mtag, mlab)}")
     return out
 
 
@@ -923,7 +925,7 @@ def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
 
 
 # ==== Reliability: similarity between adjacent sessions (lag 1), SP vs TS ====
-def figure_lag1(name, get, measures, models=("SP", "TS")):
+def figure_lag1(name, get, measures, models=("SP", "TS"), title="Similarity between adjacent sessions (lag 1)"):
     """Per measure: lag-1 value per ROI for SP and TS (bars = mean, dots = subjects); paired Wilcoxon SP vs TS per ROI, FDR over ROIs.
     The absolute level tells how reliable each model's simulated responses are; it does not measure drift."""
     fig, axs = plt.subplots(1, len(measures), figsize=(W_FULL * (0.5 * len(measures) if len(measures) > 1 else 0.7), 2.8), squeeze=False)
@@ -939,14 +941,16 @@ def figure_lag1(name, get, measures, models=("SP", "TS")):
         lo, hi = ax.get_ylim(); ax.set_ylim(lo, hi + 0.15 * (hi - lo))
         for ri, (p_, q_) in enumerate(zip(ps, qs)):
             if np.isfinite(p_): ax.text(ri, hi + 0.04 * (hi - lo), stars(q_), ha="center", fontsize=8.5)
-        ax.set_title(mlab); ax.set_ylabel("value at lag 1")
+        ax.set_ylabel(f"{mlab}, lag 1")
+        if len(measures) > 1: ax.set_title(MEASURE_TITLE.get(mtag, mlab))
         stats_[mlab] = {r: dict(p=p_, q=float(q_)) for r, p_, q_ in zip(ROIS, ps, qs)}
         for m in models:
             for r, v in zip(ROIS, vals[m]):
                 if v is not None: rows += [dict(measure=mlab, model=m, roi=r, subject=SUBJECTS[i], lag1=x_) for i, x_ in enumerate(v)]
     h = [plt.Rectangle((0, 0), 1, 1, color=COL[m]) for m in models]
-    plt.tight_layout()
-    fig.legend(h, [LABEL.get(m, m) for m in models], loc="lower center", ncol=len(models), bbox_to_anchor=(0.5, 1.0))
+    fig.suptitle(title, fontsize=12, fontweight="bold")
+    plt.tight_layout(rect=(0, 0.1, 1, 1))
+    fig.legend(h, [LABEL.get(m, m) for m in models], loc="lower center", ncol=len(models), bbox_to_anchor=(0.5, 0.0), frameon=False)
     save_fig(fig, name, dict(figure=name, test="paired Wilcoxon SP vs TS per ROI (8 subjects), FDR-BH over ROIs", stats=stats_), rows); plt.show()
     return stats_
 
