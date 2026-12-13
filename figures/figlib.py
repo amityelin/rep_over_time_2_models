@@ -709,7 +709,8 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
     q = fdr_bh([stats[r]["p"] for r in rois])                                # FDR across ROIs
     for r, qq in zip(rois, q): stats[r]["q"] = qq
     for r, (ax_, i_) in perm_axes.items():                                   # p only (FDR q); r and subject counts in the JSON
-        ax_.set_title(("permutation test\n" if i_ == 0 else "") + fmt_p(stats[r]["q"]), fontsize=10 if i_ == 0 else 9.5)
+        ax_.set_title(("permutation test\n" if i_ == 0 else "") + f"r = {stats[r]['mean']:.2f}, " + fmt_p(stats[r]["q"]),
+                      fontsize=10 if i_ == 0 else 9.5)                       # drift strength (group mean r) and its FDR-corrected p
     def _between(ax, vals, ylabel, title):
         V = np.column_stack([vals[r] for r in rois]); xs = np.arange(len(rois))
         for v in V: ax.plot(xs, v, color="#c8c8c8", lw=0.8, marker="o", ms=2.5, zorder=1)
