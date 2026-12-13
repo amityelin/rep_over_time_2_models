@@ -1318,7 +1318,8 @@ def _sp_voxel_arrays(s, roi, z=""):
         if k not in nsd: raise KeyError(f"{k} not saved in {fn} (keys: {sorted(nsd)})")
     cat = lambda k, ax: np.concatenate([np.asarray(nsd[k][rn]) for rn in rr], axis=ax)
     out = dict(vi=np.concatenate([np.asarray(nsd["roiInd"][rn]).ravel() for rn in rr]).astype(int),
-               m=cat("sessBetas", 1)[:NSESS].astype(float), sd=cat("sessStdBetas", 1)[:NSESS].astype(float))
+               m=cat("sessBetas", 1)[:NSESS].astype(float), sd=cat("sessStdBetas", 1)[:NSESS].astype(float),
+               coef=cat("voxOriCoef", 1)[:NSESS].astype(float))      # [session, voxel, 16 level x orientation (level fastest), low, high, constant]
     for key, name in [("r2oriSplit", "r2"), ("pearsonRori", "cc")]:
         out[name] = np.transpose(cat(key, 1)[:NSESS, :, :NSESS], (2, 0, 1)).astype(float)   # [data, vox, model] -> [train, test, vox]
     return out
@@ -1359,7 +1360,8 @@ def load_decomposition(models=("SP", "TS")):
             keep = np.isfinite(pr2[A["vi"]]) & (pr2[A["vi"]] > 0)
             m, sd = A["m"][:, keep], A["sd"][:, keep]; vi = A["vi"][keep]
             c = m.mean(1)                                                       # region-wide mean per session (what zeroROImean removes)
-            res.setdefault(("betas", roi), []).append(dict(m=m, sd=sd, ecc=ecc[vi], pr2=pr2[vi], q_sp=np.einsum("iiv->iv", A["r2"][:, :, keep])))
+            res.setdefault(("betas", roi), []).append(dict(m=m, sd=sd, ecc=ecc[vi], pr2=pr2[vi], q_sp=np.einsum("iiv->iv", A["r2"][:, :, keep]),
+                                                           coef=A["coef"][:, keep]))
             for model in models:
                 if model == "SP": r2, cc, mv, sv = A["r2"][:, :, keep], A["cc"][:, :, keep], m, sd
                 else:
@@ -1448,6 +1450,10 @@ def baseline_checks(name, Dc):
                 vox_drift_vs_ecc=spearmanr(vox_drift[ok], d["ecc"][ok])[0], vox_drift_vs_prf_r2=spearmanr(vox_drift[ok], d["pr2"][ok])[0],
                 gain_trend=np.corrcoef(g, x)[0, 1], gain_vs_quality=np.corrcoef(g, qm)[0, 1],
                 region_mean_trend=np.corrcoef(mabs, x)[0, 1], gain_series=g / g.mean(), mean_series=mabs))
+    for roi, L_ in baseline_vs_gain(Dc).items():
+        for k in ["r_mean_signal_sd", "r_mean_sd", "mean_change_vs_sd_change"]:
+            v = np.array([d[k] for d in L_]); p = wilcoxon(v)[1] if k != "mean_change_vs_sd_change" and len(v) > 5 else np.nan
+            rows.append(dict(roi=roi, measure="baseline_vs_gain_" + k, mean=float(v.mean()), sem=float(sem(v)), n_positive=int(np.sum(v > 0)), n=len(v), wilcoxon_p=float(p)))
     for roi, L_ in out.items():
         for k in ["shared_additive", "shared_pc1", "vox_drift_vs_ecc", "vox_drift_vs_prf_r2", "gain_trend", "gain_vs_quality", "region_mean_trend"]:
             v = np.array([d[k] for d in L_])
@@ -1479,7 +1485,9 @@ def baseline_checks(name, Dc):
     meta = dict(figure=name, voxels="pRF R2 > 0", baseline="per voxel, mean of the session's betas, minus its mean over sessions, divided by its mean SD",
                 shared="fraction of the voxel x session baseline changes explained by one value per session added to all voxels, and by the first PC",
                 voxel_drift="per voxel r between (mean_i - mean_j)^2/sd_j^2 and lag; Spearman with NSD eccentricity and pRF R2 per subject; Wilcoxon across subjects",
-                gain="median over voxels of each session's SD of betas; r with session number and with median within-session R2 (SP); Wilcoxon across subjects")
+                gain="median over voxels of each session's SD of betas; r with session number and with median within-session R2 (SP); Wilcoxon across subjects",
+                baseline_vs_gain="per voxel r between session-to-session changes of the mean and of the spread (raw SD; stimulus-driven SD = SD x sqrt(within-session R2, SP)); "
+                "baseline shift (Roth & Merriam): mean changes, spread does not (r ~ 0); gain: both change together (r > 0); mean_change_vs_sd_change = SD over sessions of the mean / of the SD")
     save_fig(fig, name, meta, rows); plt.show()
     return out
 
@@ -1522,4 +1530,157 @@ def subject_consistency(name, SV, P):
     fig.suptitle("Are the small pattern drifts consistent across subjects?", fontsize=12, fontweight="bold")
     plt.tight_layout(rect=(0, 0.08, 1, 0.92))
     save_fig(fig, name, dict(figure=name, test="per-subject drift r; one-sided Wilcoxon signed-rank across subjects (no permutations)"), rows); plt.show()
+    return res
+
+
+# ==== F8, continued: Roth & Merriam's four tuning changes (baseline, gain, width, preference) ====
+SP_NLEV, SP_NORI = 4, 4
+
+def baseline_vs_gain(Dc):
+    """Roth & Merriam's argument, tested per voxel: a baseline shift changes a voxel's mean response without changing its
+    spread; a gain change moves both together. Per voxel, r between the session-to-session changes (first differences) of
+    the mean of the betas and of the stimulus-driven spread (SD of the betas x sqrt(within-session R2, SP)); and of the raw SD.
+    Also the size of the mean changes relative to the spread changes. Mean over voxels per subject."""
+    out = {}
+    for roi in ROIS:
+        for d in Dc.get(("betas", roi), []):
+            dm = np.diff(d["m"], axis=0); dsd = np.diff(d["sd"], axis=0)
+            dsig = np.diff(d["sd"] * np.sqrt(np.clip(d["q_sp"], 0, None)), axis=0)
+            def vr(a, b):
+                a = (a - a.mean(0)) / (a.std(0) + 1e-12); b = (b - b.mean(0)) / (b.std(0) + 1e-12); return (a * b).mean(0)
+            out.setdefault(roi, []).append(dict(r_mean_signal_sd=float(np.nanmean(vr(dm, dsig))), r_mean_sd=float(np.nanmean(vr(dm, dsd))),
+                                                mean_change_vs_sd_change=float(np.nanmedian(np.std(d["m"], 0) / (np.std(d["sd"], 0) + 1e-12)))))
+    return out
+
+def _tuning_params(coef):
+    """Per session and voxel, from the SP coefficients: baseline (constant), gain (sum of the positive level x orientation
+    weights), preferred spatial-frequency level and its spread (width), preferred orientation and orientation selectivity
+    (1 - circular variance; higher = narrower). Weights below zero are set to zero for preference and width."""
+    W = coef[..., :SP_NLEV * SP_NORI].reshape(coef.shape[:-1] + (SP_NORI, SP_NLEV))     # [.., orientation, level] (level fastest)
+    Wp = np.clip(W, 0, None); tot = Wp.sum((-1, -2)) + 1e-12
+    wl = Wp.sum(-2); lv = np.arange(SP_NLEV)
+    pref_sf = (wl * lv).sum(-1) / tot; sf_width = np.sqrt((wl * (lv - pref_sf[..., None]) ** 2).sum(-1) / tot)
+    wo = Wp.sum(-1); th = np.deg2rad(np.arange(SP_NORI) * 180 / SP_NORI)
+    z = (wo * np.exp(2j * th)).sum(-1) / tot
+    return dict(baseline=coef[..., -1], gain=tot, pref_sf=pref_sf, sf_width=sf_width,
+                pref_ori=np.rad2deg(np.angle(z)) / 2, ori_selectivity=np.abs(z))
+
+TUNING_PARAMS = [("baseline", "baseline (constant)", "baseline"), ("gain", "gain (summed weights)", "gain"),
+                 ("sf_width", "spatial-frequency width", "width"), ("ori_selectivity", "orientation selectivity", "width"),
+                 ("pref_sf", "preferred spatial frequency", "preference"), ("pref_ori", "preferred orientation", "preference")]
+
+def tuning_change_checks(name, Dc, SV):
+    """Check 4: Roth & Merriam's four tuning changes, from the SP model coefficients of every session. Per parameter, a
+    session x session matrix of the median absolute difference across voxels (orientation: circular, 0-90 deg; baseline and
+    gain: relative to the voxel's mean SD of betas / mean gain); drift = r with lag (positive = differences grow with lag),
+    as in the main analysis and with session quality accounted for. Plus Roth's Fig. S4: autocorrelation of the baseline
+    coefficient over session lags."""
+    mats, ac = {}, {}
+    for roi in ROIS:
+        for d in Dc.get(("betas", roi), []):
+            T = _tuning_params(d["coef"])
+            for k, *_ in TUNING_PARAMS:
+                x = T[k]; D = np.abs(x[:, None] - x[None])
+                if k == "pref_ori": D = np.minimum(D, 180 - D)
+                if k == "baseline": D = D / d["sd"].mean(0)
+                if k == "gain": D = D / (x.mean(0) + 1e-12)
+                M = np.nanmedian(D, axis=2); np.fill_diagonal(M, 0); mats.setdefault((k, roi), []).append(M)
+            b = T["baseline"] - T["baseline"].mean(0); b = b / (b.std(0) + 1e-12)
+            ac.setdefault(roi, []).append(np.array([np.nanmean((b[:-L_] * b[L_:]).mean(0)) for L_ in range(1, NSESS)]))
+    res, rows = {}, []
+    for k, *_ in TUNING_PARAMS:
+        for v in ("plain", "quality"):
+            for roi in ROIS:
+                Gs = mats.get((k, roi))
+                if not Gs: continue
+                qs = [np.diag(np.asarray(G, float)) for G in SV[("SP", roi, "val_r2")]][:len(Gs)] if v == "quality" else None
+                res[(k, v, roi)] = drift_generic(Gs, +1.0, qs=qs)
+            ks = [x for x in res if x[0] == k and x[1] == v]
+            for x, q in zip(ks, fdr_bh([res[x]["p"] for x in ks])): res[x]["q"] = float(q)
+    for (k, v, roi), d in res.items():
+        rows.append(dict(parameter=k, version=v, roi=roi, drift_r=d["mean"], p=d["p"], q=d["q"], n_positive=int(np.sum(d["subj"] > 0))))
+    for roi, A in ac.items():
+        A = np.array(A)
+        nulls = []
+        for p_ in PERMS[:200]:                                               # null: session order shuffled, same for all subjects
+            vals = []
+            for d in Dc[("betas", roi)]:
+                b = _tuning_params(d["coef"][p_])["baseline"]; b = (b - b.mean(0)) / (b.std(0) + 1e-12); vals.append(np.nanmean((b[:-1] * b[1:]).mean(0)))
+            nulls.append(np.mean(vals))
+        rows.append(dict(parameter="baseline_autocorrelation_lag1", version="plain", roi=roi, drift_r=float(A[:, 0].mean()),
+                         p=float((np.sum(np.array(nulls) >= A[:, 0].mean()) + 1) / (len(nulls) + 1)), q=np.nan, n_positive=int(np.sum(A[:, 0] > 0))))
+    c0 = COL["SP"]
+    fig = plt.figure(figsize=(W_FULL * 1.3, 3.6)); gs = fig.add_gridspec(1, 2, width_ratios=[2.3, 1], wspace=0.3)
+    ax = fig.add_subplot(gs[0]); w = 0.8 / len(TUNING_PARAMS); marks = ["o", "s", "^", "v", "D", "P"]
+    for k_, (k, lab, grp) in enumerate(TUNING_PARAMS):
+        xs = np.arange(len(ROIS)) + (k_ - (len(TUNING_PARAMS) - 1) / 2) * w
+        sh = 1.0 - 0.13 * k_; col = mpl.colors.to_hex(sh * np.array(mpl.colors.to_rgb(c0)) + (1 - sh) * np.ones(3))
+        for v, f in (("plain", True), ("quality", False)):
+            mu = [res[(k, v, r)]["mean"] if (k, v, r) in res else np.nan for r in ROIS]
+            se = [sem(res[(k, v, r)]["subj"]) if (k, v, r) in res else np.nan for r in ROIS]
+            xx = xs + (0 if f else w * 0.35)
+            ax.errorbar(xx, mu, yerr=se, fmt=marks[k_], ms=4, color=col, mfc=col if f else "white", mew=1, capsize=0, lw=0.9,
+                        label=(lab if lab.startswith(grp) else f"{grp}: {lab}") if f else None)
+            for x_, m_, s_, r in zip(xx, mu, se, ROIS):
+                if (k, v, r) in res and res[(k, v, r)]["q"] < 0.05: ax.text(x_, m_ + s_ + 0.005, "*", ha="center", va="bottom", fontsize=8)
+    ax.axhline(0, color="#999999", lw=0.5); ax.set_xticks(range(len(ROIS))); ax.set_xticklabels(ROIS); ax.yaxis.set_major_formatter(TICKFMT)
+    ax.set_ylabel("drift strength (r)"); ax.set_title("Which tuning parameter drifts? (SP)")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=2, fontsize=7.5)
+    ax2 = fig.add_subplot(gs[1])
+    for r, ls in zip(ROIS, ["-", "--", ":", "-."]):
+        A = np.array(ac.get(r, []))
+        if len(A): ax2.plot(np.arange(1, NSESS), A.mean(0), ls, color=c0, lw=1.2, label=r)
+    ax2.axhline(0, color="#999999", lw=0.5); ax2.set_xlabel("session lag"); ax2.set_xticks([1, 10, 20, 29])
+    ax2.set_ylabel("autocorrelation"); ax2.set_title("Baseline coefficient\nautocorrelation"); ax2.legend(fontsize=7.5)
+    fig.suptitle("Baseline, gain, width or preference?", fontsize=12, fontweight="bold", y=1.02)
+    meta = dict(figure=name, parameters="from the SP coefficients per session: constant; sum of positive level x orientation weights; weighted mean and SD "
+                "of the spatial-frequency level (0 = finest); doubled-angle circular mean and 1 - circular variance over 4 orientations",
+                matrix="median over voxels (pRF R2 > 0) of |p_i - p_j| (orientation circular; baseline / voxel mean SD of betas; gain / voxel mean gain)",
+                test="drift r with lag, session-order permutation test, FDR across ROIs per parameter and version; filled = as in the main analysis, "
+                "open = session quality (within-session R2, SP) accounted for", autocorrelation="per voxel, baseline coefficient z-scored over sessions, "
+                "mean product at each lag (Roth & Merriam Fig. S4); lag-1 p: 200 session-order shuffles",
+                caution="single-session OLS coefficients are noisy; noise inflates every difference but does not grow with lag")
+    save_fig(fig, name, meta, rows); plt.show()
+    return res, ac
+
+def predictor_count_check(name, P, models=("SP", "SP 6 levels", "TS"),
+                          measures=(("Population response similarity", "Population, similarity"), ("RDM (1−r), Spearman", "RDM (1 − r), Spearman ρ"),
+                                    ("RDM (Euclidean), Spearman", "RDM (Euclidean), Spearman ρ"))):
+    """Check 5: is drift harder to detect with more predictors because the fits are noisier? Per model (18, 26, 58 predictors)
+    and unitless measure: the change per session of lag (slope, sign: positive = drift), the scatter of the cells around the lag
+    trend (noise) and the drift r. Same slope with more scatter = the larger model is noisier, not more stable."""
+    rows, res = [], {}
+    for key, lab in measures:
+        for m in models:
+            for roi in ROIS:
+                Gs = P.get((m, key, roi))
+                if Gs is None: continue
+                sl, nz, rr = [], [], []
+                for G in Gs:
+                    G = np.asarray(G, float); y = G[OFF]; x = lag[OFF].astype(float)
+                    b = np.polyfit(x, y, 1); sl.append(-b[0]); nz.append(np.std(y - np.polyval(b, x))); rr.append(-np.corrcoef(y, x)[0, 1])
+                res[(lab, m, roi)] = dict(slope=np.array(sl), noise=np.array(nz), r=np.array(rr))
+                rows.append(dict(measure=lab, model=m, roi=roi, slope_per_session=float(np.mean(sl)), noise_sd=float(np.mean(nz)),
+                                 drift_r=float(np.mean(rr)), lag1_level=float(np.mean([np.nanmean(np.asarray(G, float)[lag == 1]) for G in Gs]))))
+    fig, axs = plt.subplots(len(measures), 3, figsize=(W_FULL * 1.25, 1.9 * len(measures) + 0.8), squeeze=False)
+    pal = {"SP": COL["SP"], "SP 6 levels": COL["SP 6 levels"], "TS": COL["TS"]}; mk = {"SP": "o", "SP 6 levels": "D", "TS": "s"}
+    nm = {"SP": "SP, 18 predictors", "SP 6 levels": "SP, 26 predictors", "TS": "TS, 58 predictors"}
+    for i, (key, lab) in enumerate(measures):
+        for j, (st, sl) in enumerate([("slope", "change per session"), ("noise", "scatter around trend (SD)"), ("r", "drift strength (r)")]):
+            ax = axs[i, j]
+            for k_, m in enumerate(models):
+                xs = np.arange(len(ROIS)) + (k_ - 1) * 0.22
+                mu = [res[(lab, m, r)][st].mean() if (lab, m, r) in res else np.nan for r in ROIS]
+                se = [sem(res[(lab, m, r)][st]) if (lab, m, r) in res else np.nan for r in ROIS]
+                ax.errorbar(xs, mu, yerr=se, fmt=mk[m], color=pal[m], ms=4, capsize=0, lw=0.9, label=nm[m])
+            ax.set_xticks(range(len(ROIS))); ax.set_xticklabels(ROIS); ax.yaxis.set_major_formatter(TICKFMT)
+            if st != "noise": ax.axhline(0, color="#999999", lw=0.5)
+            if i == 0: ax.set_title(sl)
+            if j == 0: ax.set_ylabel(lab.replace(", ", ",\n"), fontsize=8)
+    h, l = axs[0, 0].get_legend_handles_labels(); fig.legend(h, l, loc="lower center", ncol=3, frameon=False, fontsize=8.5)
+    fig.suptitle("Does drift fade with more predictors because the fits are noisier?", fontsize=12, fontweight="bold")
+    plt.tight_layout(rect=(0, 0.05, 1, 0.95))
+    save_fig(fig, name, dict(figure=name, slope="per subject linear fit of the cells on lag; minus sign so that positive = similarity falls with lag",
+                             noise="SD of the residuals around that fit", note="Roth & Merriam's 58-predictor SP model is not available here; TS has 58 predictors"), rows)
+    plt.show()
     return res
