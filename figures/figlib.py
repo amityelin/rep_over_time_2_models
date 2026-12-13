@@ -1000,3 +1000,95 @@ def check_inputs():
     print(f"Population/RDM files must be newer than the voxel-rule fix ({VOXEL_RULE_DATE}: pRF R2 > 0 in SP notebook 6 and TS save_perm_pop_TS).")
     print(df.to_string(index=False))
     return df
+
+
+# ==== Methods schematic: how each drift matrix is built (single voxel, population, representational geometry) ====
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, ConnectionPatch, Rectangle
+
+def _strip(ax, x, y, w, h, vals, cmap="Greys", edge="#555555"):
+    """A row (or block) of grey cells at (x, y) with size (w, h) in data units of ax."""
+    ax.imshow(np.atleast_2d(vals), cmap=cmap, vmin=0, vmax=1, extent=(x, x + w, y, y + h), aspect="auto", interpolation="nearest", zorder=2)
+    ax.add_patch(Rectangle((x, y), w, h, fill=False, ec=edge, lw=0.6, zorder=3))
+
+def _arrow(ax, p0, p1, fig=None, ax1=None, rad=0.0, both=False):
+    st = "<|-|>" if both else "-|>"
+    if ax1 is None:
+        ax.add_patch(FancyArrowPatch(p0, p1, arrowstyle=st, mutation_scale=9, color="#6b6b6b", lw=1.0, zorder=4,
+                                     connectionstyle=f"arc3,rad={rad}", shrinkA=2, shrinkB=2))
+    else:
+        fig.add_artist(ConnectionPatch(xyA=p0, coordsA=ax.transData, xyB=p1, coordsB=ax1.transAxes, arrowstyle=st,
+                                       mutation_scale=9, color="#6b6b6b", lw=1.0, connectionstyle=f"arc3,rad={rad}", zorder=4))
+
+def _mini_rdm(rng, n=8):
+    X = rng.normal(0, 1, (n, 4)); D = 1 - np.corrcoef(X); np.fill_diagonal(D, np.nan); return D
+
+def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1"):
+    """Methods figure: three rows (single-voxel cross-session prediction; population response similarity; RDM similarity).
+    Left: a drawn schematic of the computation; right: the real group-mean session x session matrix (model, roi)."""
+    rng = np.random.default_rng(4)
+    fig = plt.figure(figsize=(W_FULL, 8.4))
+    gs = fig.add_gridspec(3, 2, width_ratios=[1.6, 1.0], wspace=0.3, hspace=0.35, left=0.02, right=0.9, top=0.94, bottom=0.05)
+    fig.suptitle(f"How the drift matrices are built ({model}, {roi})", fontsize=12, fontweight="bold", y=0.995)
+    rows = [("Single voxel: cross-session prediction", (model, "val_r2", get_sv), "cvR²", ("test session", "train session"),
+             "cell = cvR² of the session-i model on session j\n(median over voxels)"),
+            ("Population: similarity of simulated responses", (model, "Population response similarity", get_pop), "mean r", ("session", "session"),
+             "cell = r between two sessions' predicted\npatterns (mean over 100 images)"),
+            ("Representational geometry: RDM similarity", (model, "RDM (1−r), Spearman", get_pop), "Spearman ρ", ("session", "session"),
+             "cell = Spearman ρ between two sessions'\nRDMs (100 images)")]
+    meta = dict(figure=name, model=model, roi=roi, matrices="group mean over subjects; schematic panels are illustrations, not data")
+    for r, (title, (m, key, get), cl, names, foot) in enumerate(rows):
+        axS = fig.add_subplot(gs[r, 0]); axS.set_xlim(0, 10); axS.set_ylim(-0.6, 7); axS.axis("off")
+        axS.text(0, 7.0, title, ha="left", va="top", fontsize=10.5, fontweight="bold")
+        axS.text(0.1, -0.6, foot, ha="left", va="bottom", fontsize=7.5, color="#555555", linespacing=1.1)
+        axM = fig.add_subplot(gs[r, 1])
+        Gs = get(m, key, roi)
+        if Gs is not None:
+            G = np.nanmean(np.asarray(Gs, float), 0); M = G.copy(); np.fill_diagonal(M, np.nan)
+            lo, hi = np.nanpercentile(M, [2, 98])
+            im = axM.imshow(M, cmap=_cmap_grey_diag(), vmin=lo, vmax=hi, interpolation="nearest")
+            cb = plt.colorbar(im, ax=axM, fraction=0.046, pad=0.04); cb.set_ticks([lo, hi]); cb.ax.set_yticklabels([_short(lo), _short(hi)])
+            cb.ax.tick_params(labelsize=8, length=2); cb.set_label(cl, fontsize=8.5, labelpad=-4); cb.outline.set_linewidth(0.4)
+        axM.set_xticks([0, NSESS - 1]); axM.set_xticklabels([1, NSESS]); axM.set_yticks([0, NSESS - 1]); axM.set_yticklabels([1, NSESS])
+        axM.set_xlabel(names[0], labelpad=0); axM.set_ylabel(names[1], labelpad=0)
+        for sp_ in axM.spines.values(): sp_.set_visible(False)
+        if r == 0:      # train on session i, predict session j, compare with the measured responses of session j
+            _strip(axS, 0.3, 4.6, 3.4, 0.45, rng.random((1, 12))); axS.text(2.0, 5.3, "session i (train)", ha="center", fontsize=8.5)
+            axS.text(2.0, 4.45, "measured responses to its images", ha="center", va="top", fontsize=7, color="#555555")
+            axS.add_patch(FancyBboxPatch((1.4, 2.2), 1.2, 0.6, boxstyle="round,pad=0.05", fc="white", ec="#555555", lw=0.8))
+            axS.text(2.0, 2.5, "model", ha="center", va="center", fontsize=8.5)
+            _arrow(axS, (2.0, 3.85), (2.0, 2.9))
+            _strip(axS, 5.4, 4.6, 3.4, 0.45, rng.random((1, 12))); axS.text(7.1, 5.3, "session j (test)", ha="center", fontsize=8.5)
+            axS.text(7.1, 4.45, "measured", ha="center", va="top", fontsize=7, color="#555555")
+            _strip(axS, 5.4, 1.4, 3.4, 0.45, rng.random((1, 12))); axS.text(7.1, 1.25, "predicted", ha="center", va="top", fontsize=7, color="#555555")
+            _arrow(axS, (2.65, 2.4), (5.35, 1.65)); axS.text(3.9, 1.55, "predict", ha="center", va="top", fontsize=7.5, color="#555555")
+            _arrow(axS, (7.1, 4.05), (7.1, 1.95), both=True); axS.text(7.3, 3.0, "cvR²", ha="left", va="center", fontsize=9, fontweight="bold")
+            _arrow(axS, (8.9, 3.0), (9.95, 3.0))
+        elif r == 1:    # simulated population response to one image in every session -> session x session correlation, per image
+            base = rng.random((1, 14))
+            for y_, l_ in zip([4.7, 4.1, 3.5, 1.7], ["session 1", "session 2", "session 3", "session 30"]):
+                _strip(axS, 1.6, y_, 2.8, 0.4, np.clip(base + rng.normal(0, 0.12, base.shape), 0, 1)); axS.text(1.5, y_ + 0.2, l_, ha="right", va="center", fontsize=8)
+            axS.text(3.0, 2.6, "⋮", ha="center", va="center", fontsize=12)
+            axS.text(3.0, 5.25, "predicted response\nto image 1", ha="center", fontsize=8.5, linespacing=1.05)
+            axS.text(3.0, 1.55, "voxels", ha="center", va="top", fontsize=7, color="#555555")
+            for q in range(4)[::-1]:          # stack of session x session correlation matrices, one per image
+                x0, y0 = 6.1 + 0.25 * q, 1.4 + 0.25 * q
+                Cm = 0.7 + 0.3 * rng.random((8, 8)); Cm = (Cm + Cm.T) / 2; np.fill_diagonal(Cm, np.nan)
+                axS.imshow(Cm, cmap=_cmap_grey_diag("Greys_r"), vmin=0.6, vmax=1, extent=(x0, x0 + 2.3, y0, y0 + 2.3), interpolation="nearest", aspect="auto", zorder=5 - q)
+                axS.add_patch(Rectangle((x0, y0), 2.3, 2.3, fill=False, ec="#555555", lw=0.6, zorder=5 - q))
+            axS.text(7.6, 4.75, "session × session r,\none per image", ha="center", fontsize=8.5, linespacing=1.05)
+            axS.text(7.25, 1.25, "mean over 100 images", ha="center", va="top", fontsize=7, color="#555555")
+            _arrow(axS, (4.5, 3.6), (6.05, 2.7))
+            _arrow(axS, (9.25, 2.9), (9.95, 2.9))
+        else:           # per session: voxels x images -> RDM; RDMs of two sessions compared with Spearman rho
+            for y_, l_ in zip([4.1, 2.5, 0.9], ["session 1", "session 2", "session 30"]):
+                _strip(axS, 1.6, y_, 2.2, 1.0, rng.random((6, 12))); axS.text(1.5, y_ + 0.5, l_, ha="right", va="center", fontsize=8)
+                axS.imshow(_mini_rdm(rng), cmap=_cmap_grey_diag("Greys_r"), extent=(5.4, 6.4, y_, y_ + 1.0), interpolation="nearest", aspect="auto", zorder=2)
+                axS.add_patch(Rectangle((5.4, y_), 1.0, 1.0, fill=False, ec="#555555", lw=0.6, zorder=3))
+                _arrow(axS, (3.85, y_ + 0.5), (5.35, y_ + 0.5))
+            axS.text(2.7, 5.25, "predicted responses\n(voxels × images)", ha="center", fontsize=8, linespacing=1.05)
+            axS.text(5.9, 5.25, "RDM\n(1 − r)", ha="center", fontsize=8, linespacing=1.05)
+            _arrow(axS, (6.45, 4.6), (6.45, 1.4), rad=-0.45, both=True); axS.text(7.15, 3.0, "Spearman\nρ", ha="left", va="center", fontsize=9, fontweight="bold", linespacing=1.05)
+            _arrow(axS, (9.25, 3.0), (9.95, 3.0))
+        axS.set_aspect("auto"); axS.set_xlim(0, 10); axS.set_ylim(-0.6, 7)
+    save_fig(fig, name, meta, []); plt.show()
+    return meta
