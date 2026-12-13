@@ -1005,10 +1005,17 @@ def check_inputs():
 # ==== Methods schematic: how each drift matrix is built (single voxel, population, representational geometry) ====
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, ConnectionPatch, Rectangle
 
-def _strip(ax, x, y, w, h, vals, cmap="Greys", edge="#555555"):
-    """A row (or block) of grey cells at (x, y) with size (w, h) in data units of ax."""
-    ax.imshow(np.atleast_2d(vals), cmap=cmap, vmin=0, vmax=1, extent=(x, x + w, y, y + h), aspect="auto", interpolation="nearest", zorder=2)
-    ax.add_patch(Rectangle((x, y), w, h, fill=False, ec=edge, lw=0.6, zorder=3))
+def _strip(ax, x, y, w, h, vals, cmap="Greys", edge="#555555", vmin=0, vmax=1, zorder=2):
+    """A grid of cells drawn as vector rectangles at (x, y), size (w, h), in data units of ax (NaN = light grey).
+    Vector cells stay exactly inside the frame at any size, unlike a resampled image."""
+    V = np.atleast_2d(np.asarray(vals, float)); nr, nc = V.shape; cw, ch = w / nc, h / nr
+    cm = mpl.colormaps[cmap]; nrm = mpl.colors.Normalize(vmin, vmax)
+    ax.add_patch(Rectangle((x, y), w, h, fc="white", ec="none", zorder=zorder))
+    for i_ in range(nr):
+        for j_ in range(nc):
+            v = V[i_, j_]; fc = "#d9d9d9" if not np.isfinite(v) else cm(nrm(v))
+            ax.add_patch(Rectangle((x + j_ * cw, y + (nr - 1 - i_) * ch), cw, ch, fc=fc, ec="white", lw=0.3, zorder=zorder))
+    ax.add_patch(Rectangle((x, y), w, h, fill=False, ec=edge, lw=0.7, zorder=zorder + 0.5))
 
 def _arrow(ax, p0, p1, fig=None, ax1=None, rad=0.0, both=False):
     st = "<|-|>" if both else "-|>"
@@ -1073,17 +1080,15 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1"):
             for q in range(4)[::-1]:          # stack of session x session correlation matrices, one per image
                 x0, y0 = 6.1 + 0.25 * q, 1.4 + 0.25 * q
                 Cm = 0.7 + 0.3 * rng.random((8, 8)); Cm = (Cm + Cm.T) / 2; np.fill_diagonal(Cm, np.nan)
-                axS.imshow(Cm, cmap=_cmap_grey_diag("Greys_r"), vmin=0.6, vmax=1, extent=(x0, x0 + 2.3, y0, y0 + 2.3), interpolation="nearest", aspect="auto", zorder=5 - q)
-                axS.add_patch(Rectangle((x0, y0), 2.3, 2.3, fill=False, ec="#555555", lw=0.6, zorder=5 - q))
+                _strip(axS, x0, y0, 2.3, 2.3, Cm, cmap="Greys_r", vmin=0.55, vmax=1, zorder=10 - 2 * q)
             axS.text(7.6, 4.75, "session × session r,\none per image", ha="center", fontsize=8.5, linespacing=1.05)
             axS.text(7.25, 1.25, "mean over 100 images", ha="center", va="top", fontsize=7, color="#555555")
             _arrow(axS, (4.5, 3.6), (6.05, 2.7))
             _arrow(axS, (9.25, 2.9), (9.95, 2.9))
         else:           # per session: voxels x images -> RDM; RDMs of two sessions compared with Spearman rho
             for y_, l_ in zip([4.1, 2.5, 0.9], ["session 1", "session 2", "session 30"]):
-                _strip(axS, 1.6, y_, 2.2, 1.0, rng.random((6, 12))); axS.text(1.5, y_ + 0.5, l_, ha="right", va="center", fontsize=8)
-                axS.imshow(_mini_rdm(rng), cmap=_cmap_grey_diag("Greys_r"), extent=(5.4, 6.4, y_, y_ + 1.0), interpolation="nearest", aspect="auto", zorder=2)
-                axS.add_patch(Rectangle((5.4, y_), 1.0, 1.0, fill=False, ec="#555555", lw=0.6, zorder=3))
+                _strip(axS, 1.6, y_, 2.2, 1.0, rng.random((5, 10))); axS.text(1.5, y_ + 0.5, l_, ha="right", va="center", fontsize=8)
+                D = _mini_rdm(rng, 6); _strip(axS, 5.4, y_, 1.0, 1.0, D, cmap="Greys_r", vmin=0, vmax=np.nanmax(D))
                 _arrow(axS, (3.85, y_ + 0.5), (5.35, y_ + 0.5))
             axS.text(2.7, 5.25, "predicted responses\n(voxels × images)", ha="center", fontsize=8, linespacing=1.05)
             axS.text(5.9, 5.25, "RDM\n(1 − r)", ha="center", fontsize=8, linespacing=1.05)
