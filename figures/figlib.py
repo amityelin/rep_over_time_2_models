@@ -1102,7 +1102,7 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_exam
             axS.text(2.7, 6.0, "predicted\nresponses", ha="center", va="center", fontsize=8, linespacing=1.05)
             axS.text(6.6, 6.0, f"RDM (1 − r)\nimages × images", ha="center", va="center", fontsize=8, linespacing=1.05)
             for q, (y_, l_, M_) in enumerate(zip([3.0, 0.35], ["session 1", f"session {j + 1}"], subs)):
-                _strip(axS, 1.6, y_ + 0.65, 2.2, 1.0, rng.random((5, 10))); axS.text(1.15, y_ + 1.15, l_, ha="right", va="center", fontsize=8)
+                _strip(axS, 1.6, y_ + 0.65, 2.2, 1.0, rng.random((5, n_))); axS.text(1.15, y_ + 1.15, l_, ha="right", va="center", fontsize=8)
                 axS.text(1.45, y_ + 1.15, "voxels", ha="center", va="center", rotation=90, fontsize=6.5, color="#555555")   # rows
                 axS.text(2.7, y_ + 0.6, "images", ha="center", va="top", fontsize=6.5, color="#555555")                     # columns
                 _arrow(axS, (3.85, y_ + 1.15), (4.7, y_ + 1.15))
