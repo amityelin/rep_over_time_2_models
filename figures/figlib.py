@@ -1031,9 +1031,9 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1"):
     fig.suptitle(f"How the drift matrices are built ({model}, {roi})", fontsize=12, fontweight="bold", y=0.995)
     rows = [("Single voxel: cross-session prediction", (model, "val_r2", get_sv), "cvR²", ("test session", "train session"),
              "cell = cvR² of the session-i model on session j\n(median over voxels)"),
-            ("Population: similarity of simulated responses", (model, "Population response similarity", get_pop), "mean r", ("session", "session"),
+            ("Population: response similarity", (model, "Population response similarity", get_pop), "mean r", ("session", "session"),
              "cell = r between two sessions' predicted\npatterns (mean over 100 images)"),
-            ("Representational geometry: RDM similarity", (model, "RDM (1−r), Spearman", get_pop), "Spearman ρ", ("session", "session"),
+            ("Representational geometry (RDM)", (model, "RDM (1−r), Spearman", get_pop), "Spearman ρ", ("session", "session"),
              "cell = Spearman ρ between two sessions'\nRDMs (100 images)")]
     meta = dict(figure=name, model=model, roi=roi, matrices="group mean over subjects; schematic panels are illustrations, not data")
     for r, (title, (m, key, get), cl, names, foot) in enumerate(rows):
