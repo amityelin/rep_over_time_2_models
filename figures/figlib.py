@@ -1223,7 +1223,7 @@ def quality_checks(name, SV, P, models=("SP", "TS"), bad=BAD_SESSIONS):
             ax.axhline(0, color="#999999", lw=0.5, zorder=0)
             ax.set_xticks(range(len(ROIS))); ax.set_xticklabels(ROIS); ax.yaxis.set_major_formatter(TICKFMT)
             if j == 0: ax.set_ylabel(lab.replace(", ", ",\n") + "\ndrift (r)", fontsize=8, linespacing=1.1)
-            if i == 0: ax.set_title(LABEL.get(m, m), fontsize=10)
+            if i == 0: ax.set_title(LABEL.get(m) or CTRL_HEADER.get(m, m), fontsize=10)
     for ax, xs, mu, se, qv in marks:                                         # * above each version that drifts (FDR q < 0.05)
         lo_, hi_ = ax.get_ylim(); pad = 0.04 * (hi_ - lo_)
         for x_, m_, s_, q_ in zip(xs, mu, se, qv):
@@ -1301,3 +1301,225 @@ def scale_checks(name, E, SV, models=("SP", "TS")):
                 quality="per subject r(mean distance, within-session R2)", drift="session-order permutation test as in the main analysis (sign: increase = drift)")
     save_fig(fig, name, meta, rows); plt.show()
     return stats_
+
+
+# ==== Follow-up checks (F8): baseline / gain / pattern; is the baseline shift shared by the region; subject consistency ====
+def _nii(s, f):
+    return nib.load(NSD + f"subj{s:02d}/func1pt8mm/{f}").get_fdata().ravel()
+
+def _sp_voxel_arrays(s, roi, z=""):
+    """Per voxel of the SP session-wise fits (notebook 2): measured session mean and SD of the betas [session, voxel],
+    cross-session cvR2 and Pearson r [train, test, voxel], flat voxel indices."""
+    fn = SP_SESS + f"regressPrfSplit_session_v{SP_VREG[roi]}_sub{s}{z}.pkl"
+    if not os.path.exists(fn): return None
+    with open(fn, "rb") as f: D = pickle.load(f)
+    nsd = D["nsd"]; rr = D["rois"]
+    for k in ("sessBetas", "sessStdBetas"):
+        if k not in nsd: raise KeyError(f"{k} not saved in {fn} (keys: {sorted(nsd)})")
+    cat = lambda k, ax: np.concatenate([np.asarray(nsd[k][rn]) for rn in rr], axis=ax)
+    out = dict(vi=np.concatenate([np.asarray(nsd["roiInd"][rn]).ravel() for rn in rr]).astype(int),
+               m=cat("sessBetas", 1)[:NSESS].astype(float), sd=cat("sessStdBetas", 1)[:NSESS].astype(float))
+    for key, name in [("r2oriSplit", "r2"), ("pearsonRori", "cc")]:
+        out[name] = np.transpose(cat(key, 1)[:NSESS, :, :NSESS], (2, 0, 1)).astype(float)   # [data, vox, model] -> [train, test, vox]
+    return out
+
+def _ts_voxel_arrays(s, roi):
+    fns = glob.glob(FITS + f"S{s:02d}/FAST_CROSS_SESSION/S{s:02d}_{roi}_texture_pyramid_OLS_4ori_4sf_"
+                    f"pcaHL_HendersonGroups_{roi}_{TS_TAG}_use_nsd_grid5_pRFs_*cross_session.h5py")
+    if not fns: return None
+    with h5py.File(fns[0], "r") as f:
+        return dict(vi=np.asarray(f["voxel_index"]).ravel().astype(int),
+                    r2=np.asarray(f["val_r2"][:NSESS, :NSESS, :, 0], float), cc=np.asarray(f["val_cc"][:NSESS, :NSESS, :, 0], float))
+
+def _decompose(m, sd, r2, cc, c=None):
+    """Error of the session-i model on session-j data, per voxel, as a fraction of session j's variance:
+    1 - cvR2 = baseline + gain + pattern, with baseline = (mean_i - mean_j)^2 / sd_j^2, gain = (a - 1)^2,
+    pattern = 2 a (1 - r_ij), a = sqrt(R2_ii) sd_i / sd_j (approximation: the model's mean prediction on new images is the
+    training mean, and the SD of its predictions is the SD of its fitted values). c: per-session region-wide mean removed first.
+    Returns the median over voxels of every term, [train, test]; diagonal NaN."""
+    n = m.shape[0]; q = np.clip(np.einsum("iiv->iv", r2), 0, None)
+    mm = m - (c[:, None] if c is not None else 0)
+    sj = sd[None]; a = np.sqrt(q)[:, None] * sd[:, None] / sj
+    T = dict(baseline=(mm[:, None] - mm[None]) ** 2 / sj ** 2, gain=(a - 1) ** 2, pattern=2 * a * (1 - cc), error=1 - r2)
+    T["sum"] = T["baseline"] + T["gain"] + T["pattern"]
+    out = {}
+    for k, v in T.items():
+        M = np.nanmedian(v, axis=2); M[np.eye(n, dtype=bool)] = np.nan; out[k] = M
+    return out
+
+def load_decomposition(models=("SP", "TS")):
+    """Per subject and ROI (voxels with pRF R2 > 0): the median baseline / gain / pattern terms of the cross-session error
+    for each model; the measured session means of the voxels (model-free), with eccentricity and pRF R2; the region-wide mean."""
+    res = {}
+    for s in SUBJECTS:
+        pr2, ecc = _nii(s, "prf_R2.nii.gz"), _nii(s, "prf_eccentricity.nii.gz"); print("decomposition, S", s)
+        for roi in ROIS:
+            A = _sp_voxel_arrays(s, roi)
+            if A is None: continue
+            keep = np.isfinite(pr2[A["vi"]]) & (pr2[A["vi"]] > 0)
+            m, sd = A["m"][:, keep], A["sd"][:, keep]; vi = A["vi"][keep]
+            c = m.mean(1)                                                       # region-wide mean per session (what zeroROImean removes)
+            res.setdefault(("betas", roi), []).append(dict(m=m, sd=sd, ecc=ecc[vi], pr2=pr2[vi], q_sp=np.einsum("iiv->iv", A["r2"][:, :, keep])))
+            for model in models:
+                if model == "SP": r2, cc, mv, sv = A["r2"][:, :, keep], A["cc"][:, :, keep], m, sd
+                else:
+                    B = _ts_voxel_arrays(s, roi)
+                    if B is None: continue
+                    pos = {v: i for i, v in enumerate(vi)}; j = np.array([pos.get(v, -1) for v in B["vi"]]); ok = j >= 0
+                    r2, cc, mv, sv = B["r2"][:, :, ok], B["cc"][:, :, ok], m[:, j[ok]], sd[:, j[ok]]
+                for k, M in _decompose(mv, sv, r2, cc).items(): res.setdefault((model, roi, k), []).append(M)
+                res.setdefault((model, roi, "baseline_minus_region_mean"), []).append(_decompose(mv, sv, r2, cc, c=mv.mean(1))["baseline"])
+    return res
+
+DECOMP_TERMS = [("error", "error (1 − cvR²)", "o", 1.0, True), ("baseline", "baseline (voxel mean)", "s", 0.85, True),
+                ("baseline_minus_region_mean", "baseline, region-wide mean removed", "s", 0.55, False),
+                ("gain", "gain (response spread)", "^", 0.7, True), ("pattern", "pattern (1 − Pearson's r)", "D", 0.45, True)]
+
+def decomposition_checks(name, Dc, SV, models=("SP", "TS")):
+    """Check 1: drift of each term of the cross-session error (+ quality-controlled pattern), FDR across ROIs per term."""
+    rows, res = [], {}
+    for m in models:
+        for key, lab, *_ in DECOMP_TERMS:
+            for roi in ROIS:
+                Gs = Dc.get((m, roi, key))
+                if Gs is None: continue
+                Gs = [np.where(np.isnan(G), 0, G) for G in Gs]
+                res[(m, key, roi)] = drift_generic(Gs, +1.0)
+                if key == "pattern":
+                    qs = [np.diag(np.asarray(G, float)) for G in SV[(m, roi, "val_r2")]][:len(Gs)]
+                    res[(m, "pattern_quality", roi)] = drift_generic(Gs, +1.0, qs=qs)
+        for key in [k for k, *_ in DECOMP_TERMS] + ["pattern_quality"]:
+            ks = [k for k in res if k[0] == m and k[1] == key]
+            for k, q in zip(ks, fdr_bh([res[k]["p"] for k in ks])): res[k]["q"] = float(q)
+    for (m, key, roi), d in res.items():
+        ok = [np.corrcoef(a[OFF], b[OFF])[0, 1] for a, b in zip(Dc[(m, roi, "sum")], Dc[(m, roi, "error")])] if key == "error" else [np.nan]
+        lev = [float(np.nanmedian(G[OFF])) for G in Dc[(m, roi, key if key != "pattern_quality" else "pattern")]]
+        rows.append(dict(model=m, term=key, roi=roi, drift_r=d["mean"], p=d["p"], q=d["q"], n_positive=int(np.sum(d["subj"] > 0)),
+                         level_median=float(np.mean(lev)), sum_vs_error_r=float(np.nanmean(ok))))
+    terms = DECOMP_TERMS + [("pattern_quality", "pattern, session quality accounted for", "D", 0.45, False)]
+    fig, axs = plt.subplots(1, len(models), figsize=(W_FULL * 1.25, 3.4), squeeze=False, sharey=True)
+    for j, m in enumerate(models):
+        ax = axs[0, j]; c0 = COL[model_base(m)]; w = 0.8 / len(terms)
+        for k_, (key, lab, mk, sh, filled) in enumerate(terms):
+            xs = np.arange(len(ROIS)) + (k_ - (len(terms) - 1) / 2) * w
+            mu = [res[(m, key, r)]["mean"] if (m, key, r) in res else np.nan for r in ROIS]
+            se = [sem(res[(m, key, r)]["subj"]) if (m, key, r) in res else np.nan for r in ROIS]
+            col = mpl.colors.to_hex(sh * np.array(mpl.colors.to_rgb(c0)) + (1 - sh) * np.ones(3))
+            ax.errorbar(xs, mu, yerr=se, fmt=mk, ms=4.5, color=col, mfc=col if filled else "white", mew=1.1, capsize=0, lw=1.0)
+            for x_, m_, s_, r in zip(xs, mu, se, ROIS):
+                if (m, key, r) in res and res[(m, key, r)]["q"] < 0.05: ax.text(x_, m_ + s_ + 0.01, "*", ha="center", va="bottom", fontsize=8.5)
+        ax.axhline(0, color="#999999", lw=0.5, zorder=0); ax.set_xticks(range(len(ROIS))); ax.set_xticklabels(ROIS)
+        ax.set_title(LABEL.get(m, m)); ax.yaxis.set_major_formatter(TICKFMT)
+        if j == 0: ax.set_ylabel("drift strength (r)")
+    h = [plt.Line2D([], [], marker=mk, ls="none", color="#555555", mfc="#555555" if f else "white", ms=5) for _, _, mk, _, f in terms]
+    fig.legend(h, [l for _, l, *_ in terms], loc="lower center", ncol=3, frameon=False, fontsize=8.5)
+    fig.suptitle("Which part of the cross-session error drifts?", fontsize=12, fontweight="bold")
+    plt.tight_layout(rect=(0, 0.12, 1, 0.95))
+    meta = dict(figure=name, decomposition="1 - cvR2 = (mean_i - mean_j)^2/sd_j^2 + (a - 1)^2 + 2a(1 - r_ij), a = sqrt(R2_ii) sd_i/sd_j; "
+                "mean and SD of the measured betas of each session; median over voxels (pRF R2 > 0) per session pair",
+                approximation="model mean prediction on new images = training mean; SD of predictions = SD of fitted values; "
+                "sum_vs_error_r = per subject r between the summed terms and the measured 1 - cvR2 across session pairs",
+                region_mean="baseline after removing each session's mean over the region's voxels (what the zeroROImean normalization does)",
+                test="drift r with lag (positive = the term grows with lag), session-order permutation test, FDR across ROIs per model and term")
+    save_fig(fig, name, meta, rows); plt.show()
+    return res
+
+def baseline_checks(name, Dc):
+    """Model-free, from the measured session means and SDs of the betas: (1) how much of the session-to-session change in
+    voxel baselines is shared by the whole region (one value added to all voxels; first principal component); (2) does the
+    baseline change of a voxel depend on its eccentricity or pRF R2; (3) does the response spread (gain) change over sessions."""
+    from scipy.stats import spearmanr, wilcoxon
+    rows, out = [], {}
+    x = np.arange(NSESS)
+    for roi in ROIS:
+        for si, d in enumerate(Dc.get(("betas", roi), [])):
+            Z = (d["m"] - d["m"].mean(0)) / d["sd"].mean(0)                 # baseline change per session, in units of the voxel's spread
+            ss = np.sum(Z ** 2); add = 1 - np.sum((Z - Z.mean(1, keepdims=True)) ** 2) / ss
+            sv = np.linalg.svd(Z, compute_uv=False); pc1 = sv[0] ** 2 / np.sum(sv ** 2)
+            Lo = lag[OFF].astype(float)
+            Bv = ((d["m"][:, None] - d["m"][None]) ** 2 / d["sd"][None] ** 2)[OFF]  # [pairs, voxels]
+            Bc = (Bv - Bv.mean(0)) / (Bv.std(0) + 1e-12); Lc = (Lo - Lo.mean()) / Lo.std()
+            vox_drift = (Bc * Lc[:, None]).mean(0)                          # per-voxel drift of the baseline term
+            ok = np.isfinite(vox_drift) & np.isfinite(d["ecc"]) & np.isfinite(d["pr2"])
+            g = np.median(d["sd"], axis=1); qm = np.median(np.clip(d["q_sp"], 0, None), axis=1)
+            mabs = np.median(d["m"], axis=1)
+            out.setdefault(roi, []).append(dict(
+                shared_additive=add, shared_pc1=pc1,
+                vox_drift_vs_ecc=spearmanr(vox_drift[ok], d["ecc"][ok])[0], vox_drift_vs_prf_r2=spearmanr(vox_drift[ok], d["pr2"][ok])[0],
+                gain_trend=np.corrcoef(g, x)[0, 1], gain_vs_quality=np.corrcoef(g, qm)[0, 1],
+                region_mean_trend=np.corrcoef(mabs, x)[0, 1], gain_series=g / g.mean(), mean_series=mabs))
+    for roi, L_ in out.items():
+        for k in ["shared_additive", "shared_pc1", "vox_drift_vs_ecc", "vox_drift_vs_prf_r2", "gain_trend", "gain_vs_quality", "region_mean_trend"]:
+            v = np.array([d[k] for d in L_])
+            p = wilcoxon(v)[1] if k not in ("shared_additive", "shared_pc1") and len(v) > 5 else np.nan
+            rows.append(dict(roi=roi, measure=k, mean=float(v.mean()), sem=float(sem(v)), n_positive=int(np.sum(v > 0)), n=len(v), wilcoxon_p=float(p)))
+    dark = "#444444"
+    fig, axs = plt.subplots(1, 3, figsize=(W_FULL * 1.35, 3.4), gridspec_kw=dict(wspace=0.85))
+    xs = np.arange(len(ROIS))
+    for k_, (k, lab, mk, f) in enumerate([("shared_additive", "one value for all voxels", "o", True), ("shared_pc1", "first principal component", "s", False)]):
+        v = [[d[k] for d in out.get(r, [])] for r in ROIS]
+        axs[0].errorbar(xs + (k_ - 0.5) * 0.25, [np.mean(a) for a in v], yerr=[sem(a) for a in v], fmt=mk, color=dark,
+                        mfc=dark if f else "white", ms=5, capsize=0, label=lab)
+    axs[0].set_ylim(0, 1); axs[0].set_ylabel("fraction of the change in\nvoxel baselines explained"); axs[0].set_title("Shared by the region?")
+    axs[0].legend(loc="upper center", bbox_to_anchor=(0.5, -0.14), fontsize=8)
+    for k_, (k, lab, mk, f) in enumerate([("vox_drift_vs_ecc", "eccentricity", "o", True), ("vox_drift_vs_prf_r2", "pRF R²", "s", False)]):
+        v = [[d[k] for d in out.get(r, [])] for r in ROIS]
+        axs[1].errorbar(xs + (k_ - 0.5) * 0.25, [np.mean(a) for a in v], yerr=[sem(a) for a in v], fmt=mk, color=dark,
+                        mfc=dark if f else "white", ms=5, capsize=0, label=lab)
+    axs[1].axhline(0, color="#999999", lw=0.5); axs[1].set_ylabel("Spearman ρ with the\nvoxel's baseline drift"); axs[1].set_title("Which voxels shift?")
+    axs[1].legend(loc="upper center", bbox_to_anchor=(0.5, -0.14), fontsize=8)
+    for r, ls in zip(ROIS, ["-", "--", ":", "-."]):
+        S = np.array([d["gain_series"] for d in out.get(r, [])])
+        if len(S): axs[2].plot(np.arange(1, NSESS + 1), S.mean(0), ls, color=dark, lw=1.2, label=r)
+    axs[2].axhline(1, color="#999999", lw=0.5); axs[2].set_xlabel("session"); axs[2].set_xticks([1, 10, 20, 30])
+    axs[2].set_ylabel("response spread (SD)\nrelative to subject mean"); axs[2].set_title("Does the gain change?")
+    axs[2].legend(loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=4, fontsize=8)
+    for ax in axs[:2]: ax.set_xticks(xs); ax.set_xticklabels(ROIS); ax.yaxis.set_major_formatter(TICKFMT)
+    fig.suptitle("What kind of baseline shift? (measured betas, no model)", fontsize=12, fontweight="bold", y=1.02)
+    meta = dict(figure=name, voxels="pRF R2 > 0", baseline="per voxel, mean of the session's betas, minus its mean over sessions, divided by its mean SD",
+                shared="fraction of the voxel x session baseline changes explained by one value per session added to all voxels, and by the first PC",
+                voxel_drift="per voxel r between (mean_i - mean_j)^2/sd_j^2 and lag; Spearman with NSD eccentricity and pRF R2 per subject; Wilcoxon across subjects",
+                gain="median over voxels of each session's SD of betas; r with session number and with median within-session R2 (SP); Wilcoxon across subjects")
+    save_fig(fig, name, meta, rows); plt.show()
+    return out
+
+CONSIST_MEASURES = [("sv", "val_cc", "Single voxel, Pearson's r", -1.0, ("SP", "TS")),
+                    ("pop", "RDM (Euclidean), Spearman", "RDM (Euclidean), Spearman ρ", -1.0, ("SP",)),
+                    ("pop", "RDM (1−r), Spearman", "RDM (1 − r), Spearman ρ", -1.0, ("SP", "TS"))]
+
+def subject_consistency(name, SV, P):
+    """Check 2: per subject, drift as in the main analysis and with session quality accounted for, for the small
+    pattern drifts; number of subjects with positive drift and a one-sided Wilcoxon test across subjects."""
+    from scipy.stats import wilcoxon
+    rows, res = [], {}
+    for src, key, lab, sign, models in CONSIST_MEASURES:
+        for m in models:
+            for roi in ROIS:
+                Gs = SV.get((m, roi, key)) if src == "sv" else P.get((m, key, roi)); Q = SV.get((m, roi, "val_r2"))
+                if Gs is None or Q is None: continue
+                qs = [np.diag(np.asarray(G, float)) for G in Q][:len(Gs)]
+                a, b = drift_generic(Gs, sign, nperm=0), drift_generic(Gs, sign, qs=qs, nperm=0)
+                res[(lab, m, roi)] = (a["subj"], b["subj"])
+                for v, s_ in [("main analysis", a["subj"]), ("quality accounted for", b["subj"])]:
+                    rows.append(dict(measure=lab, model=m, roi=roi, version=v, mean=float(s_.mean()), n_positive=int(np.sum(s_ > 0)), n=len(s_),
+                                     wilcoxon_p_one_sided=float(wilcoxon(s_, alternative="greater")[1]), **{f"S{i + 1}": float(x) for i, x in enumerate(s_)}))
+    panels = list(dict.fromkeys((k[0], k[1]) for k in res))
+    fig, axs = plt.subplots(1, len(panels), figsize=(W_FULL * 1.25, 2.8), squeeze=False, sharey=True)
+    for ax, (lab, m) in zip(axs[0], panels):
+        c0 = COL[model_base(m)]
+        for ri, roi in enumerate(ROIS):
+            if (lab, m, roi) not in res: continue
+            a, b = res[(lab, m, roi)]
+            for x0, x1 in zip(a, b): ax.plot([ri - 0.15, ri + 0.15], [x0, x1], color=c0, alpha=0.35, lw=0.8)
+            ax.plot(np.full(len(a), ri - 0.15), a, "o", color=c0, ms=3.5); ax.plot(np.full(len(b), ri + 0.15), b, "s", color=c0, mfc="white", ms=3.5)
+            ax.text(ri, 1.01, f"{int(np.sum(b > 0))}/{len(b)}", transform=mpl.transforms.blended_transform_factory(ax.transData, ax.transAxes),
+                    ha="center", va="bottom", fontsize=8)
+        ax.axhline(0, color="#999999", lw=0.5); ax.set_xticks(range(len(ROIS))); ax.set_xticklabels(ROIS)
+        ax.set_title(f"{lab.split(', ')[0]}\n{lab.split(', ', 1)[1]} ({m})", fontsize=9, pad=16)
+    axs[0, 0].set_ylabel("drift strength (r), per subject"); axs[0, 0].yaxis.set_major_formatter(TICKFMT)
+    h = [plt.Line2D([], [], marker="o", ls="none", color="#555555", ms=4), plt.Line2D([], [], marker="s", ls="none", color="#555555", mfc="white", ms=4)]
+    fig.legend(h, ["as in the main analysis", "session quality accounted for (above: subjects with drift > 0)"], loc="lower center", ncol=2, frameon=False, fontsize=8.5)
+    fig.suptitle("Are the small pattern drifts consistent across subjects?", fontsize=12, fontweight="bold")
+    plt.tight_layout(rect=(0, 0.08, 1, 0.92))
+    save_fig(fig, name, dict(figure=name, test="per-subject drift r; one-sided Wilcoxon signed-rank across subjects (no permutations)"), rows); plt.show()
+    return res
