@@ -711,8 +711,17 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
     for r, (ax_, i_) in perm_axes.items():                                   # p only (FDR q); r and subject counts in the JSON
         ax_.set_title(("permutation test\n" if i_ == 0 else "") + f"r = {stats[r]['mean']:.2f}, " + fmt_p(stats[r]["q"]),
                       fontsize=10 if i_ == 0 else 9.5)                       # drift strength (group mean r) and its FDR-corrected p
-    def _between(ax, vals, ylabel, title):
+    def _between(ax, vals, ylabel, title):                                   # ax None: statistics only (reported in the text / JSON)
         V = np.column_stack([vals[r] for r in rois]); xs = np.arange(len(rois))
+        ok = np.all(np.isfinite(V), 1); out = dict(n=int(ok.sum()))
+        if ax is None:
+            if ok.sum() >= 3 and len(rois) >= 3:
+                out["friedman_p"] = float(friedmanchisquare(*V[ok].T).pvalue)
+                pairs = [(a, b) for a in range(len(rois)) for b in range(a + 1, len(rois))]
+                pp = [float(wilcoxon(V[ok, a], V[ok, b]).pvalue) for a, b in pairs]
+                out["pairs"] = {f"{rois[a]} vs {rois[b]}": dict(p=p_, q=float(q_)) for (a, b), p_, q_ in zip(pairs, pp, fdr_bh(pp))}
+                out["mean"] = {r: float(np.nanmean(vals[r])) for r in rois}
+            return out
         for v in V: ax.plot(xs, v, color="#c8c8c8", lw=0.8, marker="o", ms=2.5, zorder=1)
         ax.errorbar(xs, np.nanmean(V, 0), yerr=sem(V), color=mcol, lw=1.6, marker=MARK.get(model_base(model), "o"), ms=5,
                     capsize=0, zorder=3)                                     # mean ± SEM in the model colour; grey = subjects
@@ -730,14 +739,11 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
         return out
     if not has_drift:
         betw = dict(note="no ROI shows significant drift (FDR q >= 0.05 in all): between-ROI comparison not shown")
-    elif allow_rel_slope:
-        sub = gs[len(rois), :].subgridspec(1, 2, wspace=0.45)
-        betw = dict(drift_r=_between(fig.add_subplot(sub[0]), subj_r, "drift strength (r)", "Drift strength by region"),
-                    rel_slope=_between(fig.add_subplot(sub[1]), {r: 100 * v for r, v in subj_rel.items()},
-                                       "% of lag-1 value\nlost per session", "Relative slope by region"))
-    else:
-        sub = gs[len(rois), :].subgridspec(1, 3, width_ratios=[0.5, 1, 0.5] if cols[0] is not None else [0.1, 1, 0.1])   # one panel, centred (relative slope undefined when the measure can be <= 0)
+    else:   # figure: drift strength by region only; relative slope (positive measures) is tested and reported in the text / JSON
+        sub = gs[len(rois), :].subgridspec(1, 3, width_ratios=[0.5, 1, 0.5] if cols[0] is not None else [0.1, 1, 0.1])
         betw = dict(drift_r=_between(fig.add_subplot(sub[1]), subj_r, "drift strength (r)", "Drift strength by region"))
+        if allow_rel_slope:
+            betw["rel_slope_pct_per_session"] = _between(None, {r: 100 * v for r, v in subj_rel.items()}, None, None)
     for r in rois:
         rows += [dict(model=model, roi=r, subject=SUBJECTS[si] if si < len(SUBJECTS) else si, drift_r=float(v),
                       rel_slope=float(subj_rel[r][si]) if allow_rel_slope else np.nan) for si, v in enumerate(subj_r[r])]
