@@ -98,6 +98,10 @@ def sem(a, axis=0):
 def save_fig(fig, name, meta, rows):
     """PNG (300 dpi) + PDF + CSV of every plotted number + JSON with the full configuration (traceability)."""
     os.makedirs(OUT, exist_ok=True)
+    for ax_ in fig.axes:                                                     # every default numeric axis: no trailing zeros (0.30 -> 0.3), real minus
+        for a_ in (ax_.xaxis, ax_.yaxis):
+            if type(a_.get_major_formatter()) is mpl.ticker.ScalarFormatter and a_.get_scale() == "linear":
+                a_.set_major_formatter(TICKFMT)
     fig.savefig(OUT + name + ".png", bbox_inches="tight"); fig.savefig(OUT + name + ".pdf", bbox_inches="tight")
     if rows:
         keys = list(dict.fromkeys(k for r in rows for k in r))          # union of columns (rows of different panels)
@@ -270,6 +274,13 @@ def _fig_legend(fig, models, colors, labels, y=1.0):
     handles = [plt.Line2D([], [], color=colors[m], lw=2.2) for m in models]
     fig.legend(handles, [labels[m] for m in models], loc="lower center", ncol=len(models),
                bbox_to_anchor=(0.5, y), fontsize=9, handlelength=1.8, columnspacing=1.6)
+
+def _tick(v, _=None):
+    """Axis tick label: full precision of the tick, no trailing zeros, real minus (0.30 -> 0.3, -0.045 -> −0.045)."""
+    if abs(v) < 1e-12: return "0"
+    t = f"{v:.4f}".rstrip("0").rstrip(".") if abs(v) < 100 else f"{v:.0f}"
+    return t.replace("-", "−")
+TICKFMT = mpl.ticker.FuncFormatter(_tick)
 
 def model_base(m):
     """Base model of a series name ('TS…' -> TS, everything else -> SP)."""
@@ -475,7 +486,7 @@ def figure_rows(name, rows_spec, get, caption, models=("SP", "TS"), colors=None,
             lo = min(a.get_ylim()[0] for a in shared); hi = max(a.get_ylim()[1] for a in shared)
             for a in shared: a.set_ylim(lo, hi)
             shared[1].tick_params(labelleft=False)
-        for a in shared: a.ticklabel_format(axis="y", style="sci", scilimits=(-4, 4), useMathText=True)
+        for a in shared: a.yaxis.set_major_formatter(TICKFMT)
         all_rows += [dict(r, measure=spec["title"]) for r in _roi_compare_panel(axes[4], st, list(models), colors, labels)]
         y_head = max(a.get_position().y1 for a in axes) + 0.36 / H
         fig.text(0.01, y_head, spec["title"], fontsize=10.5, fontweight="bold", va="bottom")   # row title (no panel letters)
@@ -631,6 +642,7 @@ def relative_slope(G):
 def _short(v):
     """Compact tick label with a real minus sign: 3600 -> '3600', -0.0083 -> '−0.01', 0.26 -> '0.26'."""
     t = f"{v:.0f}" if abs(v) >= 100 else (f"{v:.2f}" if abs(v) >= 0.01 else f"{v:.3f}")
+    if "." in t: t = t.rstrip("0").rstrip(".")                               # 0.30 -> 0.3, 0.60 -> 0.6
     return t.replace("-", "−")
 
 def _p_text(p, nperm):
@@ -674,7 +686,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
         mu, se = C.mean(0), sem(C)
         ax.fill_between(x, mu - se, mu + se, color=mcol, alpha=0.25, lw=0, zorder=2)
         ax.plot(x, mu, color=mcol, lw=1.8, zorder=3)
-        _lag_axes(ax); ax.set_xlabel("session lag" if i == len(rois) - 1 else "", labelpad=0)
+        _lag_axes(ax); ax.yaxis.set_major_formatter(TICKFMT); ax.set_xlabel("session lag" if i == len(rois) - 1 else "", labelpad=0)
         if i == 0: ax.set_title(f"{measure_label}\nvs session lag")
         rows += [dict(model=model, roi=roi, lag=int(l), mean=m_, sem=s_) for l, m_, s_ in zip(x, mu, se)]
         # (c) permutation test
@@ -686,7 +698,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
         ax.set_xlabel("drift strength (mean r)" if i == len(rois) - 1 else "", labelpad=0)
         lo_, hi_ = min(g_null.min(), g_obs, 0), max(g_null.max(), g_obs); pad = 0.08 * (hi_ - lo_)
         ax.set_xlim(lo_ - pad, hi_ + 2.5 * pad)                              # room right of the observed line
-        ax.xaxis.set_major_locator(MaxNLocator(3, symmetric=False)); ax.xaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: _short(v) if v else "0"))
+        ax.xaxis.set_major_locator(MaxNLocator(3, symmetric=False)); ax.xaxis.set_major_formatter(TICKFMT)
         perm_axes[roi] = (ax, i)                                             # title (q) set after the FDR correction
     q = fdr_bh([stats[r]["p"] for r in rois])                                # FDR across ROIs
     for r, qq in zip(rois, q): stats[r]["q"] = qq
@@ -706,18 +718,18 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
             pp = [float(wilcoxon(V[ok, a], V[ok, b]).pvalue) for a, b in pairs]
             out["pairs"] = {f"{rois[a]} vs {rois[b]}": dict(p=p_, q=float(q_)) for (a, b), p_, q_ in zip(pairs, pp, fdr_bh(pp))}
             lo_, hi_ = ax.get_ylim(); ax.set_ylim(lo_, hi_ + 0.22 * (hi_ - lo_))
-            ax.text(0.03, 0.97, f"p = {out['friedman_p']:.2g}", transform=ax.transAxes, ha="left", va="top", fontsize=8.5)
+            ax.text(0.03, 0.97, f"difference between regions: p = {out['friedman_p']:.2g}", transform=ax.transAxes, ha="left", va="top", fontsize=8.5)
         return out
     if not has_drift:
         betw = dict(note="no ROI shows significant drift (FDR q >= 0.05 in all): between-ROI comparison not shown")
     elif allow_rel_slope:
         sub = gs[len(rois), :].subgridspec(1, 2, wspace=0.45)
-        betw = dict(drift_r=_between(fig.add_subplot(sub[0]), subj_r, "drift strength (r)", "Between regions: drift strength"),
+        betw = dict(drift_r=_between(fig.add_subplot(sub[0]), subj_r, "drift strength (r)", "Drift strength by region"),
                     rel_slope=_between(fig.add_subplot(sub[1]), {r: 100 * v for r, v in subj_rel.items()},
-                                       "% of lag-1 value\nlost per session", "Between regions: relative slope"))
+                                       "% of lag-1 value\nlost per session", "Relative slope by region"))
     else:
         sub = gs[len(rois), :].subgridspec(1, 3, width_ratios=[0.5, 1, 0.5])   # one panel, centred (relative slope undefined when the measure can be <= 0)
-        betw = dict(drift_r=_between(fig.add_subplot(sub[1]), subj_r, "drift strength (r)", "Between regions: drift strength"))
+        betw = dict(drift_r=_between(fig.add_subplot(sub[1]), subj_r, "drift strength (r)", "Drift strength by region"))
     for r in rois:
         rows += [dict(model=model, roi=r, subject=SUBJECTS[si] if si < len(SUBJECTS) else si, drift_r=float(v),
                       rel_slope=float(subj_rel[r][si]) if allow_rel_slope else np.nan) for si, v in enumerate(subj_r[r])]
@@ -760,7 +772,7 @@ def figure_drift_per_roi_pair(name, get, models, key, measure_label, sign=-1.0, 
     for j, (m, lab) in enumerate(models):
         rois, pre, has_drift = pres[m]
         gs = outer[0, j].subgridspec(nrow, 5, height_ratios=[1] * nroi + ([1.25] if any_drift else []),
-                                     width_ratios=[1, 0.62, 1.15, 0.12, 1.0], wspace=0.05, hspace=0.6)   # spacers: room for colour bar + lag-axis labels; histograms need little
+                                     width_ratios=[1, 0.62, 1.15, 0.12, 1.0], wspace=0.05, hspace=0.75)   # spacers: room for colour bar + lag-axis labels; histograms need little
         mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, any_drift,
                                      roi_labels=(j == 0), ylabels=(j == 0), cols=(0, 2, 4))
         meta[lab] = mm; rows += rr
