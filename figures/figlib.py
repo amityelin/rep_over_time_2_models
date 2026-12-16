@@ -50,8 +50,9 @@ COL = {"SP": "#B2182B", "TS": "#0072B2",                                        
        "Henderson": "#8c8c8c", "TS_herpRF": "#56B4E9",                                     # validation figure only (TS variants: grey / light blue)
        "SP 6 levels": "#67001F", "SP background": "#8c8c8c", "SP matched voxels": "#E3828C", # SP-control figure only (SP variants: light red / grey)
        "SP zeroMean": "#E3828C", "SP equalStd": "#8c8c8c"}                                   # normalization figure only
-MARK = {"SP": "o", "TS": "s"}                                   # other series: o, s, ^, D by position
-LABEL = {"SP": "Steerable pyramid (SP), 18 predictors", "TS": "Texture statistics (TS), 58 predictors"}   # legends: words a new reader understands
+MARK = {"SP": "o", "TS": "s", "SP 6 levels": "D"}                                   # other series: o, s, ^, D by position
+LABEL = {"SP": "Steerable pyramid (SP), 18 predictors", "TS": "Texture statistics (TS), 58 predictors",
+         "SP 6 levels": "SP, 6 spatial-frequency levels (26 predictors)"}   # legends: words a new reader understands
 mpl.rcParams.update({
     # Text sizes for a 6.3-inch figure: nothing below 8 pt; titles bold.
     "font.family": "DejaVu Sans", "font.size": 9, "axes.titlesize": 10, "axes.titleweight": "bold",
