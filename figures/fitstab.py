@@ -281,7 +281,7 @@ def _kastner_roi_voxels(s, roi):
     for p_ in (code, os.path.join(code, "utils")):
         if p_ not in sys.path: sys.path.insert(0, p_)
     from utils import roi_utils
-    mask, _, roi_lab, _, _ = roi_utils.get_voxel_roi_info(s, True, use_kastner_areas=True, load_preproc=False)
+    mask, _, roi_lab, _, _ = roi_utils.get_voxel_roi_info(s, True, use_kastner_areas=True)   # as the fitting code (default load_preproc)
     return np.flatnonzero(mask & np.isin(roi_lab[0], CODES[roi]))
 
 def save_size_matched_indices(s, roi, check=True):
