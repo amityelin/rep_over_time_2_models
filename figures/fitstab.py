@@ -272,22 +272,41 @@ def match_grid_prfs(s, vi, sigma="size"):
         out[b] = np.argmax(np.nan_to_num(iou, nan=-1), 1)
     return out
 
+def _kastner_roi_voxels(s, roi):
+    """Flat voxel indices, in the order of the existing pRF-index files: Henderson's ROI definition with the
+    Kastner atlas (roi_utils.get_voxel_roi_info, use_kastner_areas=True), restricted to the ROI's retinotopic codes.
+    The whole-data fits (fit_model.py) use this voxel set; the session-wise fits subset it to the visualrois voxels."""
+    import sys
+    code = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "TS_Model", "texturemodel", "code")
+    for p_ in (code, os.path.join(code, "utils")):
+        if p_ not in sys.path: sys.path.insert(0, p_)
+    from utils import roi_utils
+    mask, _, roi_lab, _, _ = roi_utils.get_voxel_roi_info(s, True, use_kastner_areas=True, load_preproc=False)
+    return np.flatnonzero(mask & np.isin(roi_lab[0], CODES[roi]))
+
 def save_size_matched_indices(s, roi, check=True):
-    """Writes subjXX_nsd_size_best_prf_indices_<roi>.npy (the current files are not changed).
-    The current files are in the Kastner-extended ROI order (more voxels); the fitting code subsets them to the
-    visualrois voxels. The new file is written directly in the visualrois order of the fits (voxel_index of the
-    existing fit file = the voxel set the fitting code builds), so its length equals the number of fitted voxels
-    and the fitting code uses it as is. check: first verify that recomputing with size*sqrt(n) reproduces the pRFs
-    the existing fit used (fixed_best_model_each_voxel), which also confirms the voxel order."""
-    with h5py.File(ts_fit_file(s, roi), "r") as f:
-        vi = np.asarray(f["voxel_index"]).ravel().astype(int); fixed = np.asarray(f["fixed_best_model_each_voxel"]).ravel().astype(int)
-    if len(vi) != len(fixed): raise RuntimeError(f"S{s} {roi}: {len(vi)} voxels but {len(fixed)} pRF indices in the fit file")
+    """Writes subjXX_nsd_size_best_prf_indices_<roi>.npy in the same voxel order and length as the existing
+    subjXX_normalized_final_best_prf_indices_<roi>.npy (Kastner ROI order), so both fitting scripts use it exactly as
+    they use the existing file (the existing files are not changed). check: (1) the existing file, subset to the
+    session-wise fits' voxels, equals the pRFs those fits used; (2) recomputing with size*sqrt(n) reproduces it."""
+    kv = _kastner_roi_voxels(s, roi)
+    cur = np.load(PRF_IDX_DIR + f"subj{s:02d}_normalized_final_best_prf_indices_{roi}.npy", allow_pickle=True).ravel().astype(int)
+    if len(cur) != len(kv): raise RuntimeError(f"S{s} {roi}: existing file has {len(cur)} entries, Kastner ROI has {len(kv)} voxels")
     if check:
-        same = np.mean(match_grid_prfs(s, vi, "size*sqrt(n)") == fixed)
-        if same < 0.99: raise RuntimeError(f"S{s} {roi}: recomputed size*sqrt(n) matching reproduces only {same:.1%} of the fit's pRFs; not saving")
-    new = match_grid_prfs(s, vi, "size")
+        with h5py.File(ts_fit_file(s, roi), "r") as f:
+            vi = np.asarray(f["voxel_index"]).ravel().astype(int); fixed = np.asarray(f["fixed_best_model_each_voxel"]).ravel().astype(int)
+        pos = np.searchsorted(kv, vi)
+        if np.any(pos >= len(kv)) or not np.array_equal(kv[np.minimum(pos, len(kv) - 1)], vi) or not np.array_equal(cur[pos], fixed):
+            raise RuntimeError(f"S{s} {roi}: existing file, subset to the fit's voxels, does not reproduce the fit's pRFs; not saving")
+        rec = match_grid_prfs(s, kv, "size*sqrt(n)")
+        same_fit, same_all = np.mean(rec[pos] == cur[pos]), np.mean(rec == cur)
+        if same_fit < 0.99: raise RuntimeError(f"S{s} {roi}: size*sqrt(n) matching reproduces only {same_fit:.1%} of the fit voxels; not saving")
+    new = match_grid_prfs(s, kv, "size")
     fn = PRF_IDX_DIR + f"subj{s:02d}_nsd_size_best_prf_indices_{roi}.npy"
-    np.save(fn, new[:, None]); print(f"saved {fn}: {len(new)} voxels, {np.mean(new != fixed):.0%} change pRF")
+    np.save(fn, new[:, None])
+    msg = f"saved {fn}: {len(new)} voxels (Kastner order), {np.mean(new != cur):.0%} change pRF"
+    if check: msg += f"; fit voxels: {len(vi)}, {np.mean(new[pos] != cur[pos]):.0%} change; reproduction fit {same_fit:.1%}, all {same_all:.1%}"
+    print(msg)
     return new
 
 def _ts_feats(s, prfs):
