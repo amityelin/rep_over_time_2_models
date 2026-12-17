@@ -7,8 +7,9 @@ which python3 && python3 --version
 pip install numpy pyrtools
 
 ROOT=/content/drive/MyDrive/V2_drift/
-export PYTHONPATH=${ROOT}texturemodel/:${ROOT}texturemodel/code/:${ROOT}texturemodel/code/utils:$PYTHONPATH
-cd ${ROOT}texturemodel/code/model_fitting
+CODE=${CODE:-${ROOT}texturemodel/}             # code; override to run from a git clone
+export PYTHONPATH=${CODE}:${CODE}code/:${CODE}code/utils:$PYTHONPATH
+cd ${CODE}code/model_fitting
 
 echo "========== GPU CHECK =========="
 nvidia-smi || echo "WARNING: no GPU -- Runtime > Change runtime type > GPU"
@@ -20,10 +21,10 @@ echo "==============================="
 PCA_PCT=95
 PCA_TYPE=pcaHL
 RIDGE=0
-PRF_MODEL=nsd_grid5          # nsd_grid5 = NSD mapping-task pRFs aligned to grid 5; henderson_grid5 = Henderson's fitted pRFs
+PRF_MODEL=${PRF_MODEL:-nsd_grid5}   # nsd_grid5 (NSD pRFs aligned with sigma=size*sqrt(n)), nsd_size_grid5 (sigma=size), henderson_grid5
 
-SUBJECTS="1 2 3 4 5 6 7 8"
-ROIS="V1 V2 V3 hV4"
+SUBJECTS=${SUBJECTS:-"1 2 3 4 5 6 7 8"}
+ROIS=${ROIS:-"V1 V2 V3 hV4"}
 SKIP=""                      # e.g. "S1_V2" to skip runs done elsewhere
 
 FEAT_DIR=${ROOT}features/pyramid_texture/PCA_${PCA_TYPE}_v${PCA_PCT}_henderson_replication
@@ -44,11 +45,8 @@ for SUBJECT in $SUBJECTS; do
 
   for ROI in $ROIS; do
     TAG="S${SUBJECT}_${ROI}"
-    if [ "$PRF_MODEL" = "nsd_grid5" ]; then
-      PRF_FILE=$(printf "%s/subj%02d_normalized_final_best_prf_indices_%s.npy" "$PRF_DIR" "$SUBJECT" "$ROI")
-    else
-      PRF_FILE=$(printf "%s/subj%02d_henderson_best_prf_indices_%s.npy" "$PRF_DIR" "$SUBJECT" "$ROI")
-    fi
+    case $PRF_MODEL in henderson_grid5) PRF_NAME=henderson;; nsd_size_grid5) PRF_NAME=nsd_size;; *) PRF_NAME=normalized_final;; esac
+    PRF_FILE=$(printf "%s/subj%02d_%s_best_prf_indices_%s.npy" "$PRF_DIR" "$SUBJECT" "$PRF_NAME" "$ROI")
 
     echo "======================================"
     echo "${TAG}  up_to_sess=${UP_TO_SESS}  PRF_MODEL=${PRF_MODEL}  RIDGE=${RIDGE}"
