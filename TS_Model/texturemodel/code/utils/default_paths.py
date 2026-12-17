@@ -25,6 +25,9 @@ gabor_texture_feat_path = os.path.join(root, 'features','gabor_texture')
 
 # Path where texture model features will be saved
 pyramid_texture_feat_path = os.path.join(root, 'features', 'pyramid_texture')
+# Optional override: a local copy of the features (e.g. /content/features/pyramid_texture) is much faster to read
+# than Drive. Set TS_FEAT_ROOT before running; the folder must have the same layout (PCA_pcaHL_k1/...).
+pyramid_texture_feat_path = os.environ.get('TS_FEAT_ROOT', pyramid_texture_feat_path)
 
 # Path where AlexNet features will be saved
 alexnet_feat_path = os.path.join(root, 'features','alexnet')
