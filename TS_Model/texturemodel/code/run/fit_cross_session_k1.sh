@@ -11,6 +11,8 @@ ROOT=/content/drive/MyDrive/V2_drift/          # data (features, betas, fits) --
 CODE=${CODE:-${ROOT}texturemodel/}             # code; override to run from a git clone
 export PYTHONPATH=${CODE}:${CODE}code/:${CODE}code/utils:$PYTHONPATH
 cd ${CODE}code/model_fitting
+# Drive (FUSE) can briefly report files as missing right after mounting: retry before skipping
+exists() { for i in 1 2 3 4 5 6; do [ -f "$1" ] && return 0; ls "$(dirname "$1")" > /dev/null 2>&1; sleep 10; done; return 1; }
 nvidia-smi > /dev/null 2>&1 && echo "GPU OK" || echo "WARNING: no GPU"
 
 SUBJECTS=${SUBJECTS:-"1 2 3 4 5 6 7 8"}
@@ -25,7 +27,7 @@ for S in $SUBJECTS; do
     T=${TAG}_S${S}_${ROI}
     echo "===================== cross-session $T ====================="
     if [ -f "$DONE_DIR/$T.DONE" ]; then echo "Already done: $T"; OK+=("$T(prev)"); continue; fi
-    if [ ! -f "$FEAT" ]; then echo "SKIP $T: missing $FEAT"; SKIPPED+=("$T"); continue; fi
+    if ! exists "$FEAT"; then echo "SKIP $T: missing $FEAT"; SKIPPED+=("$T"); continue; fi
     python3 fit_cross_session_matrix_fast.py \
       --subject $S --roi_name $ROI --debug 0 \
       --up_to_sess 30 --whole_session_split 1 --average_image_reps 0 \

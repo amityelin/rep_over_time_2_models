@@ -10,6 +10,8 @@ ROOT=/content/drive/MyDrive/V2_drift/
 CODE=${CODE:-${ROOT}texturemodel/}             # code; override to run from a git clone
 export PYTHONPATH=${CODE}:${CODE}code/:${CODE}code/utils:$PYTHONPATH
 cd ${CODE}code/model_fitting
+# Drive (FUSE) can briefly report files as missing right after mounting: retry before skipping
+exists() { for i in 1 2 3 4 5 6; do [ -f "$1" ] && return 0; ls "$(dirname "$1")" > /dev/null 2>&1; sleep 10; done; return 1; }
 
 echo "========== GPU CHECK =========="
 nvidia-smi || echo "WARNING: no GPU -- Runtime > Change runtime type > GPU"
@@ -56,9 +58,9 @@ for SUBJECT in $SUBJECTS; do
     if [ -f "${DONE_DIR}/${TAG}.DONE" ]; then echo "Already done: ${TAG}"; OK+=("$TAG(prev)"); continue; fi
 
     missing=""
-    [ -f "$FEAT_FILE" ]  || missing="$missing\n  features: $FEAT_FILE"
-    [ -f "$LABEL_FILE" ] || missing="$missing\n  labels:   $LABEL_FILE"
-    [ -f "$PRF_FILE" ]   || missing="$missing\n  pRFs:     $PRF_FILE"
+    exists "$FEAT_FILE" || missing="$missing\n  features: $FEAT_FILE"
+    exists "$LABEL_FILE" || missing="$missing\n  labels:   $LABEL_FILE"
+    exists "$PRF_FILE" || missing="$missing\n  pRFs:     $PRF_FILE"
     if [ -n "$missing" ]; then
       echo -e "SKIP ${TAG}: missing input(s):$missing" | tee -a "$LOG"; SKIPPED+=("$TAG"); continue
     fi

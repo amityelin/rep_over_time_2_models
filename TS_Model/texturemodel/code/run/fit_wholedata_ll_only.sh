@@ -7,6 +7,8 @@ ROOT=/content/drive/MyDrive/V2_drift/          # data (features, betas, fits) --
 CODE=${CODE:-${ROOT}texturemodel/}             # code; override to run from a git clone
 export PYTHONPATH=${CODE}:${CODE}code/:${CODE}code/utils:$PYTHONPATH
 cd ${CODE}code/model_fitting
+# Drive (FUSE) can briefly report files as missing right after mounting: retry before skipping
+exists() { for i in 1 2 3 4 5 6; do [ -f "$1" ] && return 0; ls "$(dirname "$1")" > /dev/null 2>&1; sleep 10; done; return 1; }
 nvidia-smi > /dev/null 2>&1 && echo "GPU OK" || echo "WARNING: no GPU"
 
 PRF_MODEL=${PRF_MODEL:-nsd_grid5}   # nsd_grid5 or nsd_size_grid5 (NSD pRFs aligned with sigma = size)
@@ -20,7 +22,7 @@ for S in $SUBJECTS; do
     T=LL_S${S}_${ROI}
     echo "===================== $T ====================="
     if [ -f "$DONE_DIR/$T.DONE" ]; then echo "Already done: $T"; OK+=("$T(prev)"); continue; fi
-    if [ ! -f "$FEAT" ]; then echo "SKIP $T: missing $FEAT"; SKIPPED+=("$T"); continue; fi
+    if ! exists "$FEAT"; then echo "SKIP $T: missing $FEAT"; SKIPPED+=("$T"); continue; fi
     python3 fit_model.py --subject $S --roi_name $ROI --debug 0 \
       --up_to_sess $(n_sessions $S) --average_image_reps 1 \
       --sample_batch_size 1000 --voxel_batch_size 1000 --zscore_features 1 \

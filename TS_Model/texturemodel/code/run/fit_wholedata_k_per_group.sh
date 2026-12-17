@@ -10,6 +10,8 @@ CODE=${CODE:-${ROOT}texturemodel/}             # code; override to run from a gi
                                                #   CODE=/content/rep_over_time_2_models/TS_Model/texturemodel/ bash <script>
 export PYTHONPATH=${CODE}:${CODE}code/:${CODE}code/utils:$PYTHONPATH
 cd ${CODE}code/model_fitting
+# Drive (FUSE) can briefly report files as missing right after mounting: retry before skipping
+exists() { for i in 1 2 3 4 5 6; do [ -f "$1" ] && return 0; ls "$(dirname "$1")" > /dev/null 2>&1; sleep 10; done; return 1; }
 
 echo "========== GPU CHECK =========="
 nvidia-smi || echo "WARNING: no GPU -- Runtime > Change runtime type > GPU"
@@ -39,8 +41,8 @@ for SUBJECT in $SUBJECTS; do
     echo "======================================"
     if [ -f "${DONE_DIR}/${TAG2}.DONE" ]; then echo "Already done: ${TAG2}"; OK+=("$TAG2(prev)"); continue; fi
     missing=""
-    [ -f "$FEAT_FILE" ] || missing="$missing\n  features: $FEAT_FILE"
-    [ -f "$PRF_FILE" ]  || missing="$missing\n  pRFs:     $PRF_FILE"
+    exists "$FEAT_FILE" || missing="$missing\n  features: $FEAT_FILE"
+    exists "$PRF_FILE" || missing="$missing\n  pRFs:     $PRF_FILE"
     if [ -n "$missing" ]; then
       echo -e "SKIP ${TAG2}: missing input(s):$missing" | tee -a "$LOG"; SKIPPED+=("$TAG2"); continue
     fi
