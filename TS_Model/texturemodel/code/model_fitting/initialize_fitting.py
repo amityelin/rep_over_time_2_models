@@ -455,6 +455,14 @@ def load_precomputed_prfs(subject, args):
             f"subj{subject:02d}_normalized_final_best_prf_indices_{args.roi_name}.npy"
         )
 
+    elif args.prfs_model_name == 'nsd_size_grid5':
+        # NSD -> grid alignment with sigma = NSD 'size' (as SP / Roth & Merriam), not size*sqrt(exponent);
+        # written by figures/fitstab.py save_size_matched_indices
+        saved_prfs_fn = (
+            f"/content/drive/MyDrive/V2_drift/prf_indices/"
+            f"subj{subject:02d}_nsd_size_best_prf_indices_{args.roi_name}.npy"
+        )
+
     elif args.prfs_model_name == 'henderson_grid5':
         # Henderson/Maggie texture-model fitted pRFs
         saved_prfs_fn = (

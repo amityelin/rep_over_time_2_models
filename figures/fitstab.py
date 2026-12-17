@@ -232,6 +232,102 @@ def ridge_test(s=1, roi="V1", n_sess=10, max_vox=None, models=("SP", "SP 6 level
     return dict(subject=s, roi=roi, n_sess=n_sess, voxels=common, pairs=pairs, res=out)
 
 
+# ---------------- pRF size test: TS grid pRFs matched with sigma = size instead of size*sqrt(exponent) ----------------
+PRF_IDX_DIR = "/content/drive/MyDrive/V2_drift/prf_indices/"
+def ts_grid5():
+    """Henderson grid 5: x, y, sigma in image units (image = 1), as prf_utils.make_log_polar_grid + edge removal."""
+    sig = np.logspace(np.log(0.02), np.log(1), base=np.e, num=10)
+    ecc = np.logspace(np.log(0 + 0.1), np.log(7 / 8.4 + 0.1), base=np.e, num=10) - 0.1
+    ang = np.linspace(0, np.pi * 2 - 2 * np.pi / 16, 16)
+    ecc, ang, sig = ecc.astype(np.float32), ang.astype(np.float32), sig.astype(np.float32)
+    x = np.tile(np.reshape(ecc[:, None] * np.cos(ang[None, :]), [160, 1]), [10, 1])
+    y = np.tile(np.reshape(ecc[:, None] * np.sin(ang[None, :]), [160, 1]), [10, 1])
+    P = np.concatenate([x, y, np.repeat(sig, 160)[:, None]], axis=1)
+    _, inds = np.unique(P, axis=0, return_index=True); P = P[np.sort(inds)]
+    out = (P[:, 0] - P[:, 2] > 0.5) | (P[:, 0] + P[:, 2] < -0.5) | (P[:, 1] + P[:, 2] < -0.5) | (P[:, 1] - P[:, 2] > 0.5)
+    return P[~out]
+
+def circle_iou(x1, y1, r1, x2, y2, r2):
+    """IoU of circles, broadcast (same formula as TS_Model/notebooks/pRF fits.ipynb)."""
+    d = np.hypot(x1 - x2, y1 - y2); a1, a2 = np.pi * r1 ** 2, np.pi * r2 ** 2
+    with np.errstate(invalid="ignore", divide="ignore"):
+        c1 = np.clip((d ** 2 + r1 ** 2 - r2 ** 2) / (2 * d * r1), -1, 1)
+        c2 = np.clip((d ** 2 + r2 ** 2 - r1 ** 2) / (2 * d * r2), -1, 1)
+        k = np.sqrt(np.clip((-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2), 0, None))
+        inter = r1 ** 2 * np.arccos(c1) + r2 ** 2 * np.arccos(c2) - 0.5 * k
+    inter = np.where(d >= r1 + r2, 0.0, inter); inter = np.where(d <= np.abs(r1 - r2), np.minimum(a1, a2), inter)
+    return inter / (a1 + a2 - inter)
+
+def match_grid_prfs(s, vi, sigma="size"):
+    """Grid-5 pRF index with the largest IoU to each voxel's NSD pRF. sigma: 'size' (as SP / Roth & Merriam) or
+    'size*sqrt(n)' (as the current TS alignment)."""
+    m = lambda f: nib.load(NSD + f"subj{s:02d}/func1pt8mm/{f}").get_fdata().ravel()[vi]
+    ecc, ang, sz = m("prf_eccentricity.nii.gz"), np.deg2rad(m("prf_angle.nii.gz")), m("prf_size.nii.gz")
+    if sigma != "size": sz = sz * np.sqrt(m("prf_exponent.nii.gz"))
+    x, y, r = ecc * np.cos(ang) / 8.4, ecc * np.sin(ang) / 8.4, sz / 8.4
+    G = ts_grid5(); out = np.zeros(len(vi), int)
+    for a in range(0, len(vi), 2000):                                        # voxels x grid, in blocks
+        b = slice(a, a + 2000)
+        iou = circle_iou(x[b, None], y[b, None], r[b, None], G[None, :, 0], G[None, :, 1], G[None, :, 2])
+        out[b] = np.argmax(np.nan_to_num(iou, nan=-1), 1)
+    return out
+
+def save_size_matched_indices(s, roi, check=True):
+    """Writes subjXX_nsd_size_best_prf_indices_<roi>.npy next to the current file (which is not changed), in the
+    same voxel order. check: first verify that recomputing with size*sqrt(n) reproduces the current file."""
+    with h5py.File(ts_fit_file(s, roi), "r") as f:
+        vi = np.asarray(f["voxel_index"]).ravel().astype(int); fixed = np.asarray(f["fixed_best_model_each_voxel"]).ravel().astype(int)
+    cur = np.load(PRF_IDX_DIR + f"subj{s:02d}_normalized_final_best_prf_indices_{roi}.npy", allow_pickle=True).ravel().astype(int)
+    if len(cur) != len(vi) or not np.array_equal(cur, fixed):
+        raise RuntimeError(f"S{s} {roi}: current index file ({len(cur)}) does not match the fit's voxel order ({len(vi)}); not saving")
+    if check:
+        same = np.mean(match_grid_prfs(s, vi, "size*sqrt(n)") == cur)
+        if same < 0.99: raise RuntimeError(f"S{s} {roi}: recomputed size*sqrt(n) matching reproduces only {same:.1%} of the current file")
+    new = match_grid_prfs(s, vi, "size")
+    fn = PRF_IDX_DIR + f"subj{s:02d}_nsd_size_best_prf_indices_{roi}.npy"
+    np.save(fn, new[:, None]); print(f"saved {fn}: {np.mean(new != cur):.0%} of voxels change pRF")
+    return new
+
+def _ts_feats(s, prfs):
+    """k1 features [trial, 58] of the given grid pRFs (rows = masterordering - 1)."""
+    _, rows = trial_images(s); out = {}
+    with h5py.File(TS_FEAT.format(s=s, tag=TS_TAG), "r") as f:
+        D = f["features"]
+        for p in sorted(set(int(q) for q in prfs)): out[p] = np.asarray(D[:, :, p], np.float64)[rows]
+    return out
+
+def prf_size_test(s=1, roi="V1", n_sess=6, max_vox=None):
+    """Adjacent-session cvR2 and Pearson r of the TS model (session-wise OLS, as the drift analysis) with the current
+    grid pRFs (sigma = size*sqrt(n)) and with grid pRFs matched with sigma = size, on the same voxels.
+    Fast: voxels that share a pRF share the design, so each (pRF, session pair) is solved once for all of them."""
+    with h5py.File(ts_fit_file(s, roi), "r") as f:
+        vi = np.asarray(f["voxel_index"]).ravel().astype(int); old = np.asarray(f["fixed_best_model_each_voxel"]).ravel().astype(int)
+    keep = np.flatnonzero(_prf_r2(s)[vi] > 0)
+    if max_vox and len(keep) > max_vox: keep = np.sort(np.random.default_rng([0, s, 11]).choice(keep, max_vox, replace=False))
+    vi, old = vi[keep], old[keep]; new = match_grid_prfs(s, vi, "size"); changed = new != old
+    print(f"pRF size test S{s} {roi}: {len(vi)} voxels, {changed.mean():.0%} change pRF")
+    F = _ts_feats(s, np.r_[old, new]); Y = load_betas(s, range(1, n_sess + 1), vi); sess = session_slices()[:n_sess]
+    pairs = [(i, i + 1) for i in range(n_sess - 1)] + [(i + 1, i) for i in range(n_sess - 1)]
+    res = {}
+    for lab, P in [("size*sqrt(n) (current)", old), ("size", new)]:
+        R2, R = np.full((len(pairs), len(vi)), np.nan), np.full((len(pairs), len(vi)), np.nan)
+        for p in np.unique(P):
+            cols = np.flatnonzero(P == p); X = F[int(p)]
+            for k, (i, j) in enumerate(pairs):
+                Xtr, Xte = X[sess[i]], X[sess[j]]; mu, sd = Xtr.mean(0), Xtr.std(0); sd[sd < 1e-12] = 1
+                A = np.c_[np.ones(len(Xtr)), (Xtr - mu) / sd]; At = np.c_[np.ones(len(Xte)), (Xte - mu) / sd]
+                B = np.linalg.lstsq(A, Y[sess[i]][:, cols], rcond=None)[0]; yh = At @ B; yt = Y[sess[j]][:, cols]
+                R2[k, cols] = 1 - np.sum((yt - yh) ** 2, 0) / np.sum((yt - yt.mean(0)) ** 2, 0)
+                yc, hc = yt - yt.mean(0), yh - yh.mean(0)
+                R[k, cols] = np.sum(yc * hc, 0) / np.sqrt(np.sum(yc ** 2, 0) * np.sum(hc ** 2, 0))
+        res[lab] = dict(cvr2=R2, r=R)
+    for lab, d in res.items():
+        v2, vr = np.nanmean(d["cvr2"], 0), np.nanmean(d["r"], 0)
+        print(f"  {lab:24s} median cvR2 {np.nanmedian(v2):+.3f} (changed voxels {np.nanmedian(v2[changed]):+.3f}) | "
+              f"median r {np.nanmedian(vr):.3f} (changed voxels {np.nanmedian(vr[changed]):.3f})")
+    return dict(subject=s, roi=roi, n_sess=n_sess, voxels=vi, old=old, new=new, changed=changed, pairs=pairs, res=res)
+
+
 # ---------------- figures ----------------
 SERIES = ["SP", "SP 6 levels", "TS", "TS lower-order (49)", "TS higher-order (9)"]
 S_COL = {"SP": "#B2182B", "SP 6 levels": "#67001F", "TS": "#0072B2", "TS lower-order (49)": "#56B4E9", "TS higher-order (9)": "#8c8c8c"}
