@@ -15,11 +15,11 @@ echo "========== GPU CHECK =========="
 nvidia-smi || echo "WARNING: no GPU -- Runtime > Change runtime type > GPU"
 echo "==============================="
 
-TAG=k2             # must match perform_pca_k_per_group.sh: k2 (no z-scoring) or k2z
+TAG=${TAG:-k2}             # must match perform_pca_k_per_group.sh: k2 (no z-scoring) or k2z
 RIDGE=0
-PRF_MODEL=nsd_grid5          # nsd_grid5 (aligned NSD pRFs) or henderson_grid5
-SUBJECTS="1 2 3 4 5 6 7 8"
-ROIS="V1 V2 V3 hV4"
+PRF_MODEL=${PRF_MODEL:-nsd_grid5}   # nsd_grid5 (NSD pRFs aligned with sigma=size*sqrt(n)), nsd_size_grid5 (aligned with sigma=size), henderson_grid5
+SUBJECTS=${SUBJECTS:-"1 2 3 4 5 6 7 8"}
+ROIS=${ROIS:-"V1 V2 V3 hV4"}
 
 PRF_DIR=${ROOT}prf_indices
 n_sessions() { case $1 in 1|2|5|7) echo 40;; 3|6) echo 32;; 4|8) echo 30;; esac; }
@@ -32,7 +32,7 @@ for SUBJECT in $SUBJECTS; do
   FEAT_FILE=${ROOT}features/pyramid_texture/PCA_pcaHL_${TAG}/S${SUBJECT}_4ori_4sf_pcaHL_concat_${TAG}_grid5.h5py
   for ROI in $ROIS; do
     TAG2="${TAG}_S${SUBJECT}_${ROI}"
-    if [ "$PRF_MODEL" = "henderson_grid5" ]; then PRF_NAME=henderson; else PRF_NAME=normalized_final; fi
+    case $PRF_MODEL in henderson_grid5) PRF_NAME=henderson;; nsd_size_grid5) PRF_NAME=nsd_size;; *) PRF_NAME=normalized_final;; esac
     PRF_FILE=$(printf "%s/subj%02d_%s_best_prf_indices_%s.npy" "$PRF_DIR" "$SUBJECT" "$PRF_NAME" "$ROI")
     echo "======================================"
     echo "${TAG2}  up_to_sess=${UP_TO_SESS}  ${PRF_MODEL}"

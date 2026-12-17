@@ -16,7 +16,8 @@ nvidia-smi > /dev/null 2>&1 && echo "GPU OK" || echo "WARNING: no GPU"
 SUBJECTS=${SUBJECTS:-"1 2 3 4 5 6 7 8"}
 ROIS=${ROIS:-"V1 V2 V3 hV4"}
 TAG=k1
-DONE_DIR=${ROOT}texturemodel/crosssession_done/pcaHL_${TAG}_nsd_grid5; mkdir -p "$DONE_DIR"
+PRF_MODEL=${PRF_MODEL:-nsd_grid5}   # nsd_grid5 or nsd_size_grid5 (NSD pRFs aligned with sigma = size; new output files)
+DONE_DIR=${ROOT}texturemodel/crosssession_done/pcaHL_${TAG}_${PRF_MODEL}; mkdir -p "$DONE_DIR"
 OK=(); SKIPPED=(); FAILED=()
 for S in $SUBJECTS; do
   FEAT=${ROOT}features/pyramid_texture/PCA_pcaHL_${TAG}/S${S}_4ori_4sf_pcaHL_concat_${TAG}_grid5.h5py
@@ -30,7 +31,7 @@ for S in $SUBJECTS; do
       --up_to_sess 30 --whole_session_split 1 --average_image_reps 0 \
       --sample_batch_size 1000 --voxel_batch_size 1000 \
       --zscore_features 0 --zscore_betas_within_sess 0 \
-      --use_precomputed_prfs 1 --prfs_model_name nsd_grid5 --which_prf_grid 5 \
+      --use_precomputed_prfs 1 --prfs_model_name $PRF_MODEL --which_prf_grid 5 \
       --fitting_type texture_pyramid --n_ori_pyr 4 --n_sf_pyr 4 \
       --group_all_hl_feats 1 --set_lambda_per_group 0 --ridge 0 \
       --pyr_pca_type pcaHL --henderson_pca 1 --pyr_pca_tag ${TAG} \
