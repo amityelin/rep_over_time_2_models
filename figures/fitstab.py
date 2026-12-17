@@ -273,19 +273,21 @@ def match_grid_prfs(s, vi, sigma="size"):
     return out
 
 def save_size_matched_indices(s, roi, check=True):
-    """Writes subjXX_nsd_size_best_prf_indices_<roi>.npy next to the current file (which is not changed), in the
-    same voxel order. check: first verify that recomputing with size*sqrt(n) reproduces the current file."""
+    """Writes subjXX_nsd_size_best_prf_indices_<roi>.npy (the current files are not changed).
+    The current files are in the Kastner-extended ROI order (more voxels); the fitting code subsets them to the
+    visualrois voxels. The new file is written directly in the visualrois order of the fits (voxel_index of the
+    existing fit file = the voxel set the fitting code builds), so its length equals the number of fitted voxels
+    and the fitting code uses it as is. check: first verify that recomputing with size*sqrt(n) reproduces the pRFs
+    the existing fit used (fixed_best_model_each_voxel), which also confirms the voxel order."""
     with h5py.File(ts_fit_file(s, roi), "r") as f:
         vi = np.asarray(f["voxel_index"]).ravel().astype(int); fixed = np.asarray(f["fixed_best_model_each_voxel"]).ravel().astype(int)
-    cur = np.load(PRF_IDX_DIR + f"subj{s:02d}_normalized_final_best_prf_indices_{roi}.npy", allow_pickle=True).ravel().astype(int)
-    if len(cur) != len(vi) or not np.array_equal(cur, fixed):
-        raise RuntimeError(f"S{s} {roi}: current index file ({len(cur)}) does not match the fit's voxel order ({len(vi)}); not saving")
+    if len(vi) != len(fixed): raise RuntimeError(f"S{s} {roi}: {len(vi)} voxels but {len(fixed)} pRF indices in the fit file")
     if check:
-        same = np.mean(match_grid_prfs(s, vi, "size*sqrt(n)") == cur)
-        if same < 0.99: raise RuntimeError(f"S{s} {roi}: recomputed size*sqrt(n) matching reproduces only {same:.1%} of the current file")
+        same = np.mean(match_grid_prfs(s, vi, "size*sqrt(n)") == fixed)
+        if same < 0.99: raise RuntimeError(f"S{s} {roi}: recomputed size*sqrt(n) matching reproduces only {same:.1%} of the fit's pRFs; not saving")
     new = match_grid_prfs(s, vi, "size")
     fn = PRF_IDX_DIR + f"subj{s:02d}_nsd_size_best_prf_indices_{roi}.npy"
-    np.save(fn, new[:, None]); print(f"saved {fn}: {np.mean(new != cur):.0%} of voxels change pRF")
+    np.save(fn, new[:, None]); print(f"saved {fn}: {len(new)} voxels, {np.mean(new != fixed):.0%} change pRF")
     return new
 
 def _ts_feats(s, prfs):
