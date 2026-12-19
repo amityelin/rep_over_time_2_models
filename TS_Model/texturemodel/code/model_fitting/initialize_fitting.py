@@ -17,7 +17,13 @@ from model_fitting import saved_fit_paths
 
 def init_cuda():
     
-    # Set up CUDA stuff
+    # Set up CUDA stuff. Without a GPU (e.g. a Colab CPU runtime) fall back to the CPU: the fits are small
+    # OLS problems, and the GPU is mostly idle in these runs.
+    if not torch.cuda.is_available():
+        torch.manual_seed(time.time())
+        print('#device: no GPU found, using CPU')
+        print('\ntorch:', torch.__version__, '\ndtype:', torch.get_default_dtype())
+        return torch.device("cpu")
     
     print ('#device:', torch.cuda.device_count())
     print ('device#:', torch.cuda.current_device())
