@@ -7,7 +7,7 @@ import copy
 from utils import default_paths
 from model_fitting import initialize_fitting
 
-def _open_h5_retry(fn, mode='r', tries=6, wait=10):
+def _open_h5_retry(fn, mode='r', tries=31, wait=20):
     """h5py.File with retries: Google Drive (FUSE) can briefly report an existing file as missing."""
     import time as _time
     for i in range(tries):
