@@ -7,6 +7,19 @@ import copy
 from utils import default_paths
 from model_fitting import initialize_fitting
 
+def _open_h5_retry(fn, mode='r', tries=6, wait=10):
+    """h5py.File with retries: Google Drive (FUSE) can briefly report an existing file as missing."""
+    import time as _time
+    for i in range(tries):
+        try:
+            return h5py.File(fn, mode)
+        except (FileNotFoundError, OSError) as e:
+            if i == tries - 1:
+                raise
+            print(f'could not open {fn} ({e}); retrying in {wait} s ({i + 1}/{tries - 1})', flush=True)
+            _time.sleep(wait)
+
+
 """
 Code to load pre-computed features from various models (gabor, alexnet, semantic, etc.)
 Features have been computed at various spatial locations in a grid (pRF positions/sizes)
@@ -85,7 +98,7 @@ class fwrf_feature_loader:
                     self.features_file = os.path.join(feat_path, 'PCA', \
                                               '%s_%dori_%dsf_nonlin_PCA_grid%d.h5py'\
                                                %(self.image_set, self.n_ori, self.n_sf, self.which_prf_grid))  
-            with h5py.File(self.features_file, 'r') as file:
+            with _open_h5_retry(self.features_file, 'r') as file:
                 feat_shape = np.shape(file['/features'])
                 file.close()
             self.max_features = feat_shape[1]
@@ -275,7 +288,7 @@ class fwrf_feature_loader:
         # "resolved" by truncating the file to max_features columns in
         # __load_features_prf_batch__, which dropped features without error.
         # ------------------------------------------------------------
-        with h5py.File(self.features_file, 'r') as f:
+        with _open_h5_retry(self.features_file, 'r') as f:
             n_cols_in_file = f['/features'].shape[1]
         print('Feature file: %s' % self.features_file)
         print('Columns in feature file: %d, feature labels: %d'
@@ -329,7 +342,7 @@ class fwrf_feature_loader:
                 else:
                     self.features_file = os.path.join(feat_path, 'PCA', \
                                                   '%s%s_PCA_grid%d.h5py'%(self.image_set, avg_str, self.which_prf_grid))  
-            with h5py.File(self.features_file, 'r') as file:
+            with _open_h5_retry(self.features_file, 'r') as file:
                 feat_shape = np.shape(file['/features'])
                 file.close()
             self.max_features = feat_shape[1]
@@ -388,7 +401,7 @@ class fwrf_feature_loader:
                 self.features_file = os.path.join(feat_path, 'PCA', \
                                '%s_cielab_plus_sat_noavg_PCA_wtsfromS%d_grid%d.h5py'%\
                                 (self.image_set, self.pca_subject, self.which_prf_grid))
-            with h5py.File(self.features_file, 'r') as file:
+            with _open_h5_retry(self.features_file, 'r') as file:
                 feat_shape = np.shape(file['/features'])
                 file.close()
             self.max_features = feat_shape[1]
@@ -437,7 +450,7 @@ class fwrf_feature_loader:
                          if alexnet_layer_names[ll]==self.layer_name]
         assert(len(layer_ind)==1)
        
-        with h5py.File(self.features_file, 'r') as file:
+        with _open_h5_retry(self.features_file, 'r') as file:
             feat_shape = np.shape(file['/features'])
             file.close()
         self.max_features = feat_shape[1]
@@ -486,7 +499,7 @@ class fwrf_feature_loader:
                                               training_type_str, self.layer_name, avg_str, \
                                               self.which_prf_grid))  
         
-        with h5py.File(self.features_file, 'r') as file:
+        with _open_h5_retry(self.features_file, 'r') as file:
             feat_shape = np.shape(file['/features'])
             file.close()
         self.max_features = feat_shape[1]
@@ -561,7 +574,7 @@ class fwrf_feature_loader:
         self.features_each_prf_batch = None
 
         t = time.time()
-        with h5py.File(self.features_file, 'r') as data_set:
+        with _open_h5_retry(self.features_file, 'r') as data_set:
             values = np.copy(data_set['/features'][:,:,self.prf_batch_inds[batch_to_use]])
             data_set.close() 
         elapsed = time.time() - t
