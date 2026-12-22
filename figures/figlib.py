@@ -41,8 +41,8 @@ SP_VREG  = {"V1": 1, "V2": 2, "V3": 3, "hV4": 4}
 SUBJECTS = list(range(1, 9))
 NSESS, NPERM, MATCH_SEED = 30, 1000, 0
 TS_TAG   = "k1"                                               # TS configuration: 49 LL + 1 PC per HL group (58 predictors)
-TS_POP_SUFFIX = "" if TS_PRF == "nsd_grid5" else "_nsdsize"   # TS population files of the new pRF matching (simulate_population_TS / save_perm_pop_TS, PRF_MODEL)
 TS_PRF   = "nsd_size_grid5"                                        # TS pRF matching: "nsd_grid5" (sigma = size*sqrt(n), old) or "nsd_size_grid5" (sigma = size; switch when all 32 refits are done, log #66)
+TS_POP_SUFFIX = "" if TS_PRF == "nsd_grid5" else "_nsdsize"   # TS population files of the new pRF matching (simulate_population_TS / save_perm_pop_TS, PRF_MODEL)
 SP_POP_ZSTR = ""                                              # normalization used for SP notebook 6 runs ("" = raw)
 
 # ---- style: one colour per model, used in every figure (validated palette, CVD-safe) ----
