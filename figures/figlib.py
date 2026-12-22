@@ -41,7 +41,8 @@ SP_VREG  = {"V1": 1, "V2": 2, "V3": 3, "hV4": 4}
 SUBJECTS = list(range(1, 9))
 NSESS, NPERM, MATCH_SEED = 30, 1000, 0
 TS_TAG   = "k1"                                               # TS configuration: 49 LL + 1 PC per HL group (58 predictors)
-TS_PRF   = "nsd_grid5"                                        # TS pRF matching: "nsd_grid5" (sigma = size*sqrt(n), old) or "nsd_size_grid5" (sigma = size; switch when all 32 refits are done, log #66)
+TS_POP_SUFFIX = "" if TS_PRF == "nsd_grid5" else "_nsdsize"   # TS population files of the new pRF matching (simulate_population_TS / save_perm_pop_TS, PRF_MODEL)
+TS_PRF   = "nsd_size_grid5"                                        # TS pRF matching: "nsd_grid5" (sigma = size*sqrt(n), old) or "nsd_size_grid5" (sigma = size; switch when all 32 refits are done, log #66)
 SP_POP_ZSTR = ""                                              # normalization used for SP notebook 6 runs ("" = raw)
 
 # ---- style: one colour per model, used in every figure (validated palette, CVD-safe) ----
@@ -136,7 +137,8 @@ def bars_with_subjects(ax, xs, values_by_series, colors, labels, width=None, hat
 RECOMPUTE = False      # True: ignore cached summaries (e.g. after new runs finished)
 
 def cached(name, fn):
-    path = CACHE + name + ".pkl"
+    # summaries computed with the old TS pRF matching keep their old names; new ones get a suffix, so nothing stale is loaded
+    path = CACHE + name + ("" if TS_PRF == "nsd_grid5" else "_" + TS_PRF) + ".pkl"
     if os.path.exists(path) and not RECOMPUTE:
         with open(path, "rb") as f: print("loaded cache:", path); return pickle.load(f)
     out = fn()
@@ -251,7 +253,7 @@ def _pop_file(model, s, roi, tag, match, zstr=None, sp_folder=None):
     if model == "SP":
         z = SP_POP_ZSTR if zstr is None else zstr
         return (sp_folder or SP_SESS) + ("matchVox/" if match else "") + f"permPop_N{NPERM}_v{SP_VREG[roi]}_sub{s}{z}_{tag}.npz", "Ori"
-    return TS_POP + TS_EXCL + ("matchVox/" if match else "") + f"permPop_TS_{TS_TAG}_raw_N{NPERM}_S{s:02d}_{roi}_{tag}.npz", ""
+    return TS_POP + TS_EXCL + ("matchVox/" if match else "") + f"permPop_TS_{TS_TAG}{TS_POP_SUFFIX}_raw_N{NPERM}_S{s:02d}_{roi}_{tag}.npz", ""
 
 def load_population(match, models=("SP", "TS"), sp_zstr=None, label=None, sp_folder=None):
     """Per model x measure x ROI: per-subject matrices (no permutations needed: the group test re-permutes).
