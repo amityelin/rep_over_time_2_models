@@ -169,8 +169,8 @@ def _sp_fit(s, roi):
 WHOLE_MODELS = {
     "Henderson et al. (2023), TS":      _her_fit,
     "TS, Henderson pRFs (validation)":  lambda s, r: _my_fit(s, r, "texture_pyramid_OLS_4ori_4sf_pcaHL_HendersonGroups_{roi}_pca95_use_henderson_grid5_pRFs", lambda n: n > 60),
-    "TS k1 (58), NSD pRFs":             lambda s, r: _my_fit(s, r, "texture_pyramid_OLS_4ori_4sf_pcaHL_HendersonGroups_{roi}_k1_use_nsd_grid5_pRFs", lambda n: n == 58),
-    "TS LL only (49), NSD pRFs":        lambda s, r: _my_fit(s, r, "texture_pyramid_OLS_4ori_4sf_pcaHL_HendersonGroups_{roi}_k1_LLonly_use_nsd_grid5_pRFs", lambda n: n == 49),
+    "TS k1 (58), NSD pRFs":             lambda s, r: _my_fit(s, r, "texture_pyramid_OLS_4ori_4sf_pcaHL_HendersonGroups_{roi}_k1_use_" + TS_PRF + "_pRFs", lambda n: n == 58),
+    "TS LL only (49), NSD pRFs":        lambda s, r: _my_fit(s, r, "texture_pyramid_OLS_4ori_4sf_pcaHL_HendersonGroups_{roi}_k1_LLonly_use_" + TS_PRF + "_pRFs", lambda n: n == 49),
     "SP (18), NSD pRFs":                _sp_fit,
 }
 def load_wholedata():
