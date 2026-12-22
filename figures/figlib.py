@@ -41,6 +41,7 @@ SP_VREG  = {"V1": 1, "V2": 2, "V3": 3, "hV4": 4}
 SUBJECTS = list(range(1, 9))
 NSESS, NPERM, MATCH_SEED = 30, 1000, 0
 TS_TAG   = "k1"                                               # TS configuration: 49 LL + 1 PC per HL group (58 predictors)
+TS_PRF   = "nsd_grid5"                                        # TS pRF matching: "nsd_grid5" (sigma = size*sqrt(n), old) or "nsd_size_grid5" (sigma = size; switch when all 32 refits are done, log #66)
 SP_POP_ZSTR = ""                                              # normalization used for SP notebook 6 runs ("" = raw)
 
 # ---- style: one colour per model, used in every figure (validated palette, CVD-safe) ----
@@ -201,7 +202,7 @@ def voxel_sets(s, match):
 
 def _ts_sv(s, roi, good):
     fns = glob.glob(FITS + f"S{s:02d}/FAST_CROSS_SESSION/S{s:02d}_{roi}_texture_pyramid_OLS_4ori_4sf_"
-                    f"pcaHL_HendersonGroups_{roi}_{TS_TAG}_use_nsd_grid5_pRFs_*cross_session.h5py")
+                    f"pcaHL_HendersonGroups_{roi}_{TS_TAG}_use_{TS_PRF}_pRFs_*cross_session.h5py")
     if not fns: return None
     with h5py.File(fns[0], "r") as f:
         keep = good[np.asarray(f["voxel_index"]).ravel()]
@@ -1327,7 +1328,7 @@ def _sp_voxel_arrays(s, roi, z=""):
 
 def _ts_voxel_arrays(s, roi):
     fns = glob.glob(FITS + f"S{s:02d}/FAST_CROSS_SESSION/S{s:02d}_{roi}_texture_pyramid_OLS_4ori_4sf_"
-                    f"pcaHL_HendersonGroups_{roi}_{TS_TAG}_use_nsd_grid5_pRFs_*cross_session.h5py")
+                    f"pcaHL_HendersonGroups_{roi}_{TS_TAG}_use_{TS_PRF}_pRFs_*cross_session.h5py")
     if not fns: return None
     with h5py.File(fns[0], "r") as f:
         return dict(vi=np.asarray(f["voxel_index"]).ravel().astype(int),
