@@ -801,6 +801,10 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
         betw = dict(drift_r=_between(fig.add_subplot(sub[1]), subj_r, "drift strength (r)", "Drift strength by region"))
         if allow_rel_slope:
             betw["rel_slope_pct_per_session"] = _between(None, {r: 100 * v for r, v in subj_rel.items()}, None, None)
+            rs = betw["rel_slope_pct_per_session"]
+            if "friedman_p" in rs:
+                print(f"   relative slope ({model}, % per session): " + ", ".join(f"{r} {v:.2f}" for r, v in rs["mean"].items()) +
+                      f"; Friedman p = {rs['friedman_p']:.3g}; " + "; ".join(f"{k} p={v['p']:.3g} q={v['q']:.3g}" for k, v in rs["pairs"].items()))
     for r in rois:
         rows += [dict(model=model, roi=r, subject=SUBJECTS[si] if si < len(SUBJECTS) else si, drift_r=float(v),
                       rel_slope=float(subj_rel[r][si]) if allow_rel_slope else np.nan) for si, v in enumerate(subj_r[r])]
@@ -1100,8 +1104,8 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_exam
     edges) for session 1 and session j instead of drawn ones."""
     rng = np.random.default_rng(4)
     tall = rdm_example is not None
-    fig = plt.figure(figsize=(W_FULL, 9.4 if tall else 8.4))
-    gs = fig.add_gridspec(3, 2, width_ratios=[1.6, 1.0], height_ratios=[1, 1, 1.45 if tall else 1], wspace=0.3, hspace=0.35, left=0.02, right=0.9, top=0.94, bottom=0.05)
+    fig = plt.figure(figsize=(W_FULL, 10.2 if tall else 8.4))
+    gs = fig.add_gridspec(3, 2, width_ratios=[1.6, 1.0], height_ratios=[1, 1, 1.75 if tall else 1], wspace=0.3, hspace=0.35, left=0.02, right=0.9, top=0.94, bottom=0.05)
     fig.suptitle(f"How the drift matrices are built ({model}, {roi})", fontsize=12, fontweight="bold", y=0.995)
     rows = [("Single voxel: cross-session prediction", (model, "val_r2", get_sv), "cvR²", ("test session", "train session"),
              "cell = cvR² of the session-i model on session j\n(median over voxels)"),
@@ -1111,8 +1115,9 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_exam
              "cell = Spearman ρ between two sessions' RDMs\n(all 100 images)")]
     meta = dict(figure=name, model=model, roi=roi, matrices="group mean over subjects; schematic panels are illustrations, not data")
     for r, (title, (m, key, get), cl, names, foot) in enumerate(rows):
-        axS = fig.add_subplot(gs[r, 0]); axS.set_xlim(0, 10); axS.set_ylim(-0.6, 7); axS.axis("off")
-        axS.text(0, 7.0, title, ha="left", va="top", fontsize=10.5, fontweight="bold")
+        ytop = 8.2 if (r == 2 and tall) else 7.0                             # RDM row with real RDMs: more room for larger matrices
+        axS = fig.add_subplot(gs[r, 0]); axS.set_xlim(0, 10); axS.set_ylim(-0.6, ytop); axS.axis("off")
+        axS.text(0, ytop, title, ha="left", va="top", fontsize=10.5, fontweight="bold")
         axS.text(0.1, -0.6, foot, ha="left", va="bottom", fontsize=7.5, color="#555555", linespacing=1.1)
         axM = fig.add_subplot(gs[r, 1])
         Gs = get(m, key, roi)
@@ -1157,14 +1162,16 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_exam
             subs = [B["rdm0"][np.ix_(ex, ex)].copy(), B["rdmj"][np.ix_(ex, ex)].copy()]
             for M_ in subs: np.fill_diagonal(M_, np.nan)
             vlo = np.nanmin([np.nanmin(M_) for M_ in subs]); vhi = np.nanmax([np.nanmax(M_) for M_ in subs])
-            axS.text(2.7, 6.0, "predicted\nresponses", ha="center", va="center", fontsize=8, linespacing=1.05)
-            axS.text(6.6, 6.0, f"RDM (1 − r)\nimages × images", ha="center", va="center", fontsize=8, linespacing=1.05)
-            for q, (y_, l_, M_) in enumerate(zip([3.0, 0.35], ["session 1", f"session {j + 1}"], subs)):
-                _strip(axS, 1.6, y_ + 0.65, 2.2, 1.0, rng.random((5, n_))); axS.text(1.15, y_ + 1.15, l_, ha="right", va="center", fontsize=8)
-                axS.text(1.45, y_ + 1.15, "voxels", ha="center", va="center", rotation=90, fontsize=6.5, color="#555555")   # rows
-                axS.text(2.7, y_ + 0.6, "images", ha="center", va="top", fontsize=6.5, color="#555555")                     # columns
-                _arrow(axS, (3.85, y_ + 1.15), (4.7, y_ + 1.15))
-                ai = axS.inset_axes([5.15, y_, 2.3, 2.3], transform=axS.transData); ai.set_box_aspect(1)
+            SZ = 3.2                                                         # RDM size (data units): thumbnails scale with it
+            axS.text(2.8, 7.0, "predicted\nresponses", ha="center", va="center", fontsize=8.5, linespacing=1.05)
+            axS.text(6.25, 7.35, f"RDM (1 − r)\nimages × images", ha="center", va="center", fontsize=8.5, linespacing=1.05)
+            for q, (y_, l_, M_) in enumerate(zip([3.4, -0.1], ["session 1", f"session {j + 1}"], subs)):
+                yc = y_ + SZ / 2
+                _strip(axS, 1.7, yc - 0.6, 2.2, 1.2, rng.random((5, n_))); axS.text(1.05, yc, l_, ha="right", va="center", fontsize=8.5)
+                axS.text(1.45, yc, "voxels", ha="center", va="center", rotation=90, fontsize=7.5, color="#555555")   # rows
+                axS.text(2.8, yc - 0.7, "images", ha="center", va="top", fontsize=7.5, color="#555555")              # columns
+                _arrow(axS, (3.95, yc), (4.2, yc))
+                ai = axS.inset_axes([4.65, y_, SZ, SZ], transform=axS.transData); ai.set_box_aspect(1)
                 ai.imshow(M_, cmap=_cmap_grey_diag("viridis_r"), vmin=vlo, vmax=vhi, interpolation="nearest")
                 ai.set_xticks([]); ai.set_yticks([])
                 for sp_ in ai.spines.values(): sp_.set_edgecolor("#555555"); sp_.set_linewidth(0.7)
@@ -1172,9 +1179,9 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_exam
                     for k_, th in enumerate(B["thumbs"]):
                         for pos in ([k_ / n_, 1.02, 1 / n_, 1 / n_], [-1.02 / n_ - 0.02, 1 - (k_ + 1) / n_, 1 / n_, 1 / n_]):
                             a_ = ai.inset_axes(pos); a_.imshow(th, cmap="gray", interpolation="bilinear"); a_.axis("off")
-            _arrow(axS, (7.4, 4.1), (7.4, 1.5), rad=-0.45, both=True)
-            axS.text(8.3, 2.8, f"Spearman\nρ = {B['rho']:.2f}", ha="left", va="center", fontsize=9, fontweight="bold", linespacing=1.05)
-            _arrow(axS, (9.2, 1.9), (9.95, 1.9))
+            _arrow(axS, (7.75, 4.6), (7.75, 1.6), rad=-0.45, both=True)
+            axS.text(8.35, 3.1, f"Spearman\nρ = {B['rho']:.2f}", ha="left", va="center", fontsize=9, fontweight="bold", linespacing=1.05)
+            _arrow(axS, (9.0, 1.9), (9.98, 1.9))
         else:           # drawn: per session: voxels x images -> RDM; RDMs of two sessions compared with Spearman rho
             for y_, l_ in zip([4.1, 2.5, 0.9], ["session 1", "session 2", "session 30"]):
                 _strip(axS, 1.6, y_, 2.2, 1.0, rng.random((5, 10))); axS.text(1.5, y_ + 0.5, l_, ha="right", va="center", fontsize=8)
@@ -1184,7 +1191,7 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_exam
             axS.text(5.9, 5.25, "RDM\n(1 − r)", ha="center", fontsize=8, linespacing=1.05)
             _arrow(axS, (6.45, 4.6), (6.45, 1.4), rad=-0.45, both=True); axS.text(7.15, 3.0, "Spearman\nρ", ha="left", va="center", fontsize=9, fontweight="bold", linespacing=1.05)
             _arrow(axS, (9.25, 3.0), (9.95, 3.0))
-        axS.set_aspect("auto"); axS.set_xlim(0, 10); axS.set_ylim(-0.6, 7)
+        axS.set_aspect("auto"); axS.set_xlim(0, 10); axS.set_ylim(-0.6, ytop)
     save_fig(fig, name, meta, []); plt.show()
     return meta
 
