@@ -388,9 +388,9 @@ def figure1_validation(W):
               ("TS k1 (58), NSD pRFs", COL["TS"], "4  This study: texture statistics (TS),\n    58 predictors, OLS regression, NSD pRFs"),
               ("SP (18), NSD pRFs", COL["SP"], "5  This study: steerable pyramid (SP),\n    18 predictors, OLS regression, NSD pRFs")]
     series = [x for x in series if x[0] in W]
-    steps = [("Henderson et al. (2023), TS", "TS, Henderson pRFs (validation)", "1 → 2: ridge → OLS", "#d0d0d0"),
-             ("TS, Henderson pRFs (validation)", "TS, Henderson features, NSD pRFs", "2 → 3: Henderson's → NSD pRFs", "#969696"),
-             ("TS, Henderson features, NSD pRFs", "TS k1 (58), NSD pRFs", "3 → 4: higher-order PCA (95%) → 1 PC per group (58)", "#525252")]
+    steps = [("Henderson et al. (2023), TS", "TS, Henderson pRFs (validation)", "1 → 2: ridge → OLS", COL["TS_herpRF"]),   # colour of the bar reached
+             ("TS, Henderson pRFs (validation)", "TS, Henderson features, NSD pRFs", "2 → 3: Henderson's → NSD pRFs", "#2B8CC4"),
+             ("TS, Henderson features, NSD pRFs", "TS k1 (58), NSD pRFs", "3 → 4: higher-order PCA (95%) → 1 PC per group (58)", COL["TS"])]
     steps = [x for x in steps if x[0] in W and x[1] in W]
     fig = plt.figure(figsize=(W_FULL, 5.4))
     gs = fig.add_gridspec(2, 1, hspace=0.45, left=0.09, right=0.5, top=0.9, bottom=0.07)   # legends to the right of each panel
@@ -403,8 +403,17 @@ def figure1_validation(W):
     # B: % change of each step, per subject
     axb = fig.add_subplot(gs[1, 0]); rows = []
     dvals = [[100 * (W[b][:, ri] - W[a][:, ri]) / W[a][:, ri] for ri in range(4)] for a, b, _, _ in steps]
-    bars_with_subjects(axb, np.arange(4), dvals, [c for *_, c in steps], [l for _, _, l, _ in steps], width=0.26)
-    axb.set_ylabel("change in validation R² (%)"); axb.set_title("B   What each step changes", fontsize=10, loc="left")
+    posb = bars_with_subjects(axb, np.arange(4), dvals, [c for *_, c in steps], [l for _, _, l, _ in steps], width=0.26)
+    from scipy.stats import wilcoxon                                         # each step vs 0: Wilcoxon across subjects, FDR over steps x ROIs
+    pst = [wilcoxon(d[ri][np.isfinite(d[ri])]).pvalue if np.isfinite(d[ri]).sum() > 5 else np.nan for d in dvals for ri in range(4)]
+    qst = np.array(fdr_bh(pst)).reshape(len(dvals), 4)
+    ytop = np.nanmax([np.nanmax(np.abs(d[ri])) for d in dvals for ri in range(4)])
+    for k_, d in enumerate(dvals):
+        for ri in range(4):
+            if np.isfinite(qst[k_, ri]):
+                axb.text(posb[k_][ri], ytop * 1.08, stars(qst[k_, ri]).replace("n.s.", "ns"), ha="center", va="bottom", fontsize=7, rotation=0)
+    axb.set_ylim(-ytop * 1.15, ytop * 1.3)
+    axb.set_ylabel("change in validation R² (%)\nfrom the previous bar"); axb.set_title("B   What each step changes (stars: vs 0)", fontsize=10, loc="left")
     for sp_ in ("top", "right"): axb.spines[sp_].set_visible(False)
     axb.legend(fontsize=8, loc="center left", bbox_to_anchor=(1.03, 0.5), ncol=1, frameon=False)
     fig.suptitle("Implementation check against Henderson et al. (2023)", fontsize=11.5, fontweight="bold", y=0.99)
@@ -413,9 +422,11 @@ def figure1_validation(W):
     rows += [dict(model=f"step {l} (%)", roi=roi, mean=np.nanmean(d[ri]), sem=sem(d[ri]),
                   **{f"S{s}": d[ri][si] for si, s in enumerate(SUBJECTS)}) for (_, _, l, _), d in zip(steps, dvals) for ri, roi in enumerate(ROIS)]
     for m, _, _ in series: print(m, {roi: round(float(np.nanmean(W[m][:, ri])), 3) for ri, roi in enumerate(ROIS)})
-    for (_, _, l, _), d in zip(steps, dvals): print(l, {roi: f"{np.nanmean(d[ri]):+.1f}%" for ri, roi in enumerate(ROIS)})
+    for k_, ((_, _, l, _), d) in enumerate(zip(steps, dvals)):
+        print(l, {roi: f"{np.nanmean(d[ri]):+.1f}% (q={qst[k_, ri]:.3f})" for ri, roi in enumerate(ROIS)})
     save_fig(fig, "FigS1_validation_Henderson", dict(figure="Implementation check against Henderson et al. (2023)",
-             steps="B: 100 x (bar k+1 - bar k) / bar k per subject; mean +- SEM across subjects"), rows); plt.show()
+             steps="B: 100 x (bar k+1 - bar k) / bar k per subject; mean +- SEM across subjects; Wilcoxon vs 0 across subjects, FDR-BH over steps x ROIs",
+             q_steps={l: dict(zip(ROIS, map(float, qst[k_]))) for k_, (_, _, l, _) in enumerate(steps)}), rows); plt.show()
 
 
 # ==================== Poster-layout figures (thesis Figs 3-7) ====================
