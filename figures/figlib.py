@@ -1044,8 +1044,8 @@ def check_inputs():
     add("population/RDM", "SP matched voxels", pop("SP", True), "SP 6, MATCH_VOX=True")
     add("population/RDM", "SP background", pop("SP", False, "", SP_SESS_BG), "SP 5 then 6, 256_with_background")
     add("population/RDM", "SP 6 levels", pop("SP", False, "", SP_SESS_6LEV), "SP 5 then 6, 256_no_background_6levels")
-    add("population/RDM", "TS k1", pop("TS", False), "TS save_perm_pop_TS")
-    pv = "/content/drive/MyDrive/V1_Drift/plots/single_voxel_roth_style/voxel_quality_cache_v2.pkl"
+    add("population/RDM", "TS k1 (" + TS_TAG + TS_POP_SUFFIX + ")", pop("TS", False), "TS save_perm_pop_TS")
+    pv = "/content/drive/MyDrive/V1_Drift/plots/single_voxel_roth_style/voxel_quality_cache_v3_nsdsize.pkl"
     add("voxel quality", "per-voxel cache (F3 S5-S6)", count([pv]), "analysis/single_voxel_drift_roth_style, voxel-quality section")
     df = pd.DataFrame(rows, columns=["level", "condition", "found", "expected", "status", "oldest file", "made by"])
     print(f"Population/RDM files must be newer than the voxel-rule fix ({VOXEL_RULE_DATE}: pRF R2 > 0 in SP notebook 6 and TS save_perm_pop_TS).")
