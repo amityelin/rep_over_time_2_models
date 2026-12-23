@@ -124,7 +124,11 @@ def bars_with_subjects(ax, xs, values_by_series, colors, labels, width=None, hat
         pos = np.asarray(xs) + (j - (k - 1) / 2) * width
         mu = [np.nanmean(v) if v is not None else np.nan for v in vals]
         er = [sem(v) if v is not None else np.nan for v in vals]
-        ax.bar(pos, mu, width * 0.88, color=c, label=lab, edgecolor="white", linewidth=0.8, zorder=2)
+        h_ = hatch[j] if isinstance(hatch, (list, tuple)) else hatch
+        if h_:                                   # hatched series: white fill, stripes and outline in the series colour
+            ax.bar(pos, mu, width * 0.88, facecolor="white", edgecolor=c, hatch=h_, linewidth=0.9, label=lab, zorder=2)
+        else:
+            ax.bar(pos, mu, width * 0.88, color=c, label=lab, edgecolor="white", linewidth=0.8, zorder=2)
         ax.errorbar(pos, mu, yerr=er, fmt="none", ecolor="#222222", elinewidth=0.9, capsize=0, zorder=3)
         for p_, v in zip(pos, vals):
             if v is None: continue
@@ -327,14 +331,14 @@ def _sig_text(ax, x, y, txt):
 # ---------- Figure 2: whole-data validation R2, SP vs TS ----------
 def figure1(W):
     fig, (ax, axg) = plt.subplots(1, 2, figsize=(W_FULL, 2.9), gridspec_kw=dict(width_ratios=[2, 1], wspace=0.35))
-    ts49_col = mpl.colors.to_hex(0.5 * np.array(mpl.colors.to_rgb(COL["TS"])) + 0.5)     # light blue, as the lower-order bars of Fig. 1
     series = [("SP (18), NSD pRFs", COL["SP"], LABEL["SP"]),
-              ("TS LL only (49), NSD pRFs", ts49_col, "Texture statistics (TS), 49 lower-order predictors only"),
+              ("TS LL only (49), NSD pRFs", COL["TS"], "Texture statistics (TS), 49 lower-order predictors only"),   # drawn hatched
               ("TS k1 (58), NSD pRFs", COL["TS"], LABEL["TS"])]
     series = [x for x in series if x[0] in W]
     xs = np.arange(4)
     pos = bars_with_subjects(ax, xs, [[W[m][:, ri] for ri in range(4)] for m, _, _ in series],
-                             [c for _, c, _ in series], [l for _, _, l in series])
+                             [c for _, c, _ in series], [l for _, _, l in series],
+                             hatch=["////" if m.startswith("TS LL") else None for m, _, _ in series])   # TS 49: TS blue, hatched
     her = W.get("Henderson et al. (2023), TS")
     if her is not None and np.isfinite(her).any():                          # published reference, same voxels
         for ri in range(4):
