@@ -327,7 +327,11 @@ def _sig_text(ax, x, y, txt):
 # ---------- Figure 2: whole-data validation R2, SP vs TS ----------
 def figure1(W):
     fig, (ax, axg) = plt.subplots(1, 2, figsize=(W_FULL, 2.9), gridspec_kw=dict(width_ratios=[2, 1], wspace=0.35))
-    series = [("SP (18), NSD pRFs", COL["SP"], LABEL["SP"]), ("TS k1 (58), NSD pRFs", COL["TS"], LABEL["TS"])]
+    ts49_col = mpl.colors.to_hex(0.5 * np.array(mpl.colors.to_rgb(COL["TS"])) + 0.5)     # light blue, as the lower-order bars of Fig. 1
+    series = [("SP (18), NSD pRFs", COL["SP"], LABEL["SP"]),
+              ("TS LL only (49), NSD pRFs", ts49_col, "Texture statistics (TS), 49 lower-order predictors only"),
+              ("TS k1 (58), NSD pRFs", COL["TS"], LABEL["TS"])]
+    series = [x for x in series if x[0] in W]
     xs = np.arange(4)
     pos = bars_with_subjects(ax, xs, [[W[m][:, ri] for ri in range(4)] for m, _, _ in series],
                              [c for _, c, _ in series], [l for _, _, l in series])
@@ -347,9 +351,9 @@ def figure1(W):
     top = np.nanmax([W[m] for m in W if not m.startswith("TS, H")]) * 1.06
     for ri in range(4): _sig_text(ax, xs[ri], top, stars(q[ri]) if np.isfinite(q[ri]) else "")
     ax.set_ylabel("validation R² (whole-data fit)"); ax.set_ylim(0, top * 1.12)
-    h_, l_ = ax.get_legend_handles_labels(); order = [l_.index(x) for x in [LABEL["SP"], LABEL["TS"], "Henderson et al. (2023), texture model, ridge regression (published)"] if x in l_]
+    h_, l_ = ax.get_legend_handles_labels(); order = [l_.index(x) for x in [LABEL["SP"], "Texture statistics (TS), 49 lower-order predictors only", LABEL["TS"], "Henderson et al. (2023), texture model, ridge regression (published)"] if x in l_]
     ax.legend([h_[i] for i in order], [l_[i] for i in order], loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=1, fontsize=8.5, frameon=False, handlelength=1.6)
-    ax.set_title("SP and TS", fontsize=9.5)
+    ax.set_title("Validation R² (stars: TS 58 vs SP)", fontsize=9.5)
     # right: TS with vs without its 9 higher-order predictors (same voxels and pRFs; only the higher-order PCs differ)
     from scipy.stats import page_trend_test
     C = 100 * (W["TS k1 (58), NSD pRFs"] - W["TS LL only (49), NSD pRFs"]) / W["TS LL only (49), NSD pRFs"]
@@ -359,8 +363,8 @@ def figure1(W):
     topg = np.nanmax(C) * 1.08
     for ri in range(4): _sig_text(axg, ri, topg, stars(qg[ri]))
     Ck = C[np.all(np.isfinite(C), 1)]; page_g = page_trend_test(Ck, predicted_ranks=[1, 2, 3, 4]).pvalue
-    axg.set_ylim(0, topg * 1.45); axg.set_ylabel("R² gain over lower-order\npredictors only (%)")
-    axg.text(0.04, 0.97, "p < 0.001" if page_g < 0.001 else f"p = {page_g:.2g}", transform=axg.transAxes, ha="left", va="top", fontsize=8)
+    axg.set_ylim(0, topg * 1.45); axg.set_ylabel("R² gain of TS 58 over TS 49\n(% of the TS 49 R²)")
+    axg.text(0.04, 0.97, ("increase V1 → hV4: " + ("p < 0.001" if page_g < 0.001 else f"p = {page_g:.2g}")), transform=axg.transAxes, ha="left", va="top", fontsize=7.5)
     axg.set_title("TS: higher-order gain", fontsize=9.5)
     fig.tight_layout(); fig.suptitle("Model fit on the whole dataset", y=1.04, fontsize=12, fontweight="bold")
     rows += [dict(model="TS higher-order gain (%)", roi=roi, mean=np.nanmean(C[:, ri]), sem=sem(C[:, ri]),
