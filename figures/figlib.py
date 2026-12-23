@@ -380,8 +380,8 @@ def figure1(W):
     print("TS vs SP, FDR q per ROI:", {r: round(float(v), 4) for r, v in zip(ROIS, q)})
 
 def figure1_validation(W):
-    """Implementation check against Henderson et al. (2023): from her published model to ours, one change per bar (A),
-    and what each change costs in validation R2 (B: % change from the previous bar, per subject, mean +- SEM)."""
+    """Implementation check against Henderson et al. (2023): from her published model to ours, one change per bar.
+    The % change of each step (per subject; Wilcoxon vs 0, FDR over steps x ROIs) is printed for the caption, not drawn."""
     V3COL = "#009E73"                                   # bar 3 (and step 2 -> 3): green, so it is not confused with bar 4 (blue)
     series = [("Henderson et al. (2023), TS", COL["Henderson"], "1  Henderson et al. (2023), published: texture model, ridge regression, Henderson's pRFs"),
               ("TS, Henderson pRFs (validation)", COL["TS_herpRF"], "2  This study: same texture model, OLS regression, Henderson's pRFs"),
@@ -393,30 +393,19 @@ def figure1_validation(W):
              ("TS, Henderson pRFs (validation)", "TS, Henderson features, NSD pRFs", "2 → 3: Henderson's → NSD pRFs", V3COL),
              ("TS, Henderson features, NSD pRFs", "TS k1 (58), NSD pRFs", "3 → 4: higher-order PCA (95%) → 1 PC per group (58)", COL["TS"])]
     steps = [x for x in steps if x[0] in W and x[1] in W]
-    fig = plt.figure(figsize=(W_FULL, 8.2))
-    gs = fig.add_gridspec(2, 1, hspace=0.75, left=0.1, right=0.98, top=0.93, bottom=0.17)   # full-width panels, legends below
+    fig = plt.figure(figsize=(W_FULL, 4.2))
+    gs = fig.add_gridspec(1, 1, left=0.1, right=0.98, top=0.88, bottom=0.36)   # one full-width panel, legend below
     ax = fig.add_subplot(gs[0, 0])
     bars_with_subjects(ax, np.arange(4), [[W[m][:, ri] for ri in range(4)] for m, _, _ in series],
                        [c for _, c, _ in series], [l for _, _, l in series], width=0.17)
-    ax.set_ylabel("validation R² (whole-data fit)"); ax.set_title("A   Validation R²", fontsize=10, loc="left")
+    ax.set_ylabel("validation R² (whole-data fit)")
     for sp_ in ("top", "right"): ax.spines[sp_].set_visible(False)
-    ax.legend(fontsize=8.5, loc="upper left", bbox_to_anchor=(0.0, -0.1), ncol=1, frameon=False)
-    # B: % change of each step, per subject
-    axb = fig.add_subplot(gs[1, 0]); rows = []
+    ax.legend(fontsize=8.5, loc="upper left", bbox_to_anchor=(0.0, -0.12), ncol=1, frameon=False)
+    # % change of each step, per subject (reported in the caption and the text; no panel)
     dvals = [[100 * (W[b][:, ri] - W[a][:, ri]) / W[a][:, ri] for ri in range(4)] for a, b, _, _ in steps]
-    posb = bars_with_subjects(axb, np.arange(4), dvals, [c for *_, c in steps], [l for _, _, l, _ in steps], width=0.26)
     from scipy.stats import wilcoxon                                         # each step vs 0: Wilcoxon across subjects, FDR over steps x ROIs
     pst = [wilcoxon(d[ri][np.isfinite(d[ri])]).pvalue if np.isfinite(d[ri]).sum() > 5 else np.nan for d in dvals for ri in range(4)]
     qst = np.array(fdr_bh(pst)).reshape(len(dvals), 4)
-    ytop = np.nanmax([np.nanmax(np.abs(d[ri])) for d in dvals for ri in range(4)])
-    for k_, d in enumerate(dvals):
-        for ri in range(4):
-            if np.isfinite(qst[k_, ri]):
-                axb.text(posb[k_][ri], ytop * 1.08, stars(qst[k_, ri]).replace("n.s.", "ns"), ha="center", va="bottom", fontsize=7, rotation=0)
-    axb.set_ylim(-ytop * 1.15, ytop * 1.3)
-    axb.set_ylabel("change in validation R² (%)\nfrom the previous bar"); axb.set_title("B   What each step changes (stars: vs 0)", fontsize=10, loc="left")
-    for sp_ in ("top", "right"): axb.spines[sp_].set_visible(False)
-    axb.legend(fontsize=8.5, loc="upper left", bbox_to_anchor=(0.0, -0.1), ncol=1, frameon=False)
     fig.suptitle("Implementation check against Henderson et al. (2023)", fontsize=12, fontweight="bold", y=0.995)
     rows = [dict(model=m, roi=roi, mean=np.nanmean(W[m][:, ri]), sem=sem(W[m][:, ri]),
                  **{f"S{s}": W[m][si, ri] for si, s in enumerate(SUBJECTS)}) for m in W for ri, roi in enumerate(ROIS)]
@@ -424,9 +413,9 @@ def figure1_validation(W):
                   **{f"S{s}": d[ri][si] for si, s in enumerate(SUBJECTS)}) for (_, _, l, _), d in zip(steps, dvals) for ri, roi in enumerate(ROIS)]
     for m, _, _ in series: print(m, {roi: round(float(np.nanmean(W[m][:, ri])), 3) for ri, roi in enumerate(ROIS)})
     for k_, ((_, _, l, _), d) in enumerate(zip(steps, dvals)):
-        print(l, {roi: f"{np.nanmean(d[ri]):+.1f}% (q={qst[k_, ri]:.3f})" for ri, roi in enumerate(ROIS)})
+        print(l, {roi: f"{np.nanmean(d[ri]):+.1f}% (q={qst[k_, ri]:.3f}; {int(np.sum(d[ri] < 0))}/{int(np.isfinite(d[ri]).sum())} lower)" for ri, roi in enumerate(ROIS)})
     save_fig(fig, "FigS1_validation_Henderson", dict(figure="Implementation check against Henderson et al. (2023)",
-             steps="B: 100 x (bar k+1 - bar k) / bar k per subject; mean +- SEM across subjects; Wilcoxon vs 0 across subjects, FDR-BH over steps x ROIs",
+             steps="not drawn: 100 x (bar k+1 - bar k) / bar k per subject; Wilcoxon vs 0 across subjects, FDR-BH over steps x ROIs; n subjects lower printed",
              q_steps={l: dict(zip(ROIS, map(float, qst[k_]))) for k_, (_, _, l, _) in enumerate(steps)}), rows); plt.show()
 
 
