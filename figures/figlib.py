@@ -169,6 +169,7 @@ def _sp_fit(s, roi):
 WHOLE_MODELS = {
     "Henderson et al. (2023), TS":      _her_fit,
     "TS, Henderson pRFs (validation)":  lambda s, r: _my_fit(s, r, "texture_pyramid_OLS_4ori_4sf_pcaHL_HendersonGroups_{roi}_pca95_use_henderson_grid5_pRFs", lambda n: n > 60),
+    "TS, Henderson features, NSD pRFs": lambda s, r: _my_fit(s, r, "texture_pyramid_OLS_4ori_4sf_pcaHL_HendersonGroups_{roi}_pca95_use_" + TS_PRF + "_pRFs", lambda n: n > 60),
     "TS k1 (58), NSD pRFs":             lambda s, r: _my_fit(s, r, "texture_pyramid_OLS_4ori_4sf_pcaHL_HendersonGroups_{roi}_k1_use_" + TS_PRF + "_pRFs", lambda n: n == 58),
     "TS LL only (49), NSD pRFs":        lambda s, r: _my_fit(s, r, "texture_pyramid_OLS_4ori_4sf_pcaHL_HendersonGroups_{roi}_k1_LLonly_use_" + TS_PRF + "_pRFs", lambda n: n == 49),
     "SP (18), NSD pRFs":                _sp_fit,
@@ -375,20 +376,42 @@ def figure1(W):
     print("TS vs SP, FDR q per ROI:", {r: round(float(v), 4) for r, v in zip(ROIS, q)})
 
 def figure1_validation(W):
-    """Supplementary: implementation check against Henderson et al. (2023)."""
-    fig, ax = plt.subplots(figsize=(W_FULL * 0.75, 2.6))
-    series = [("Henderson et al. (2023), TS", COL["Henderson"], "Henderson et al. (2023): texture model, ridge regression, her pRFs (published)"),
-              ("TS, Henderson pRFs (validation)", COL["TS_herpRF"], "This study: texture model, OLS regression, Henderson's pRFs"),
-              ("TS k1 (58), NSD pRFs", COL["TS"], "This study: texture statistics (TS), 58 predictors, OLS regression, NSD pRFs"),
-              ("SP (18), NSD pRFs", COL["SP"], "This study: steerable pyramid (SP), 18 predictors, OLS regression, NSD pRFs")]
+    """Implementation check against Henderson et al. (2023): from her published model to ours, one change per bar (A),
+    and what each change costs in validation R2 (B: % change from the previous bar, per subject, mean +- SEM)."""
+    series = [("Henderson et al. (2023), TS", COL["Henderson"], "1  Henderson et al. (2023), published:\n    texture model, ridge regression, Henderson's pRFs"),
+              ("TS, Henderson pRFs (validation)", COL["TS_herpRF"], "2  This study: same texture model,\n    OLS regression, Henderson's pRFs"),
+              ("TS, Henderson features, NSD pRFs", "#2B8CC4", "3  This study: same texture model,\n    OLS regression, NSD pRFs"),
+              ("TS k1 (58), NSD pRFs", COL["TS"], "4  This study: texture statistics (TS),\n    58 predictors, OLS regression, NSD pRFs"),
+              ("SP (18), NSD pRFs", COL["SP"], "5  This study: steerable pyramid (SP),\n    18 predictors, OLS regression, NSD pRFs")]
+    series = [x for x in series if x[0] in W]
+    steps = [("Henderson et al. (2023), TS", "TS, Henderson pRFs (validation)", "1 → 2: ridge → OLS", "#d0d0d0"),
+             ("TS, Henderson pRFs (validation)", "TS, Henderson features, NSD pRFs", "2 → 3: Henderson's → NSD pRFs", "#969696"),
+             ("TS, Henderson features, NSD pRFs", "TS k1 (58), NSD pRFs", "3 → 4: higher-order PCA (95%) → 1 PC per group (58)", "#525252")]
+    steps = [x for x in steps if x[0] in W and x[1] in W]
+    fig = plt.figure(figsize=(W_FULL, 5.4))
+    gs = fig.add_gridspec(2, 1, hspace=0.45, left=0.09, right=0.5, top=0.9, bottom=0.07)   # legends to the right of each panel
+    ax = fig.add_subplot(gs[0, 0])
     bars_with_subjects(ax, np.arange(4), [[W[m][:, ri] for ri in range(4)] for m, _, _ in series],
-                       [c for _, c, _ in series], [l for _, _, l in series], width=0.2)
-    ax.set_ylabel("validation R² (whole-data fit)"); ax.legend(fontsize=8.5, loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=1, frameon=False)
-    ax.set_title("Implementation check against Henderson et al. (2023)", fontsize=11, fontweight="bold", pad=8)
+                       [c for _, c, _ in series], [l for _, _, l in series], width=0.16)
+    ax.set_ylabel("validation R² (whole-data fit)"); ax.set_title("A   Validation R²", fontsize=10, loc="left")
+    for sp_ in ("top", "right"): ax.spines[sp_].set_visible(False)
+    ax.legend(fontsize=8, loc="center left", bbox_to_anchor=(1.03, 0.5), ncol=1, frameon=False)
+    # B: % change of each step, per subject
+    axb = fig.add_subplot(gs[1, 0]); rows = []
+    dvals = [[100 * (W[b][:, ri] - W[a][:, ri]) / W[a][:, ri] for ri in range(4)] for a, b, _, _ in steps]
+    bars_with_subjects(axb, np.arange(4), dvals, [c for *_, c in steps], [l for _, _, l, _ in steps], width=0.26)
+    axb.set_ylabel("change in validation R² (%)"); axb.set_title("B   What each step changes", fontsize=10, loc="left")
+    for sp_ in ("top", "right"): axb.spines[sp_].set_visible(False)
+    axb.legend(fontsize=8, loc="center left", bbox_to_anchor=(1.03, 0.5), ncol=1, frameon=False)
+    fig.suptitle("Implementation check against Henderson et al. (2023)", fontsize=11.5, fontweight="bold", y=0.99)
     rows = [dict(model=m, roi=roi, mean=np.nanmean(W[m][:, ri]), sem=sem(W[m][:, ri]),
                  **{f"S{s}": W[m][si, ri] for si, s in enumerate(SUBJECTS)}) for m in W for ri, roi in enumerate(ROIS)]
+    rows += [dict(model=f"step {l} (%)", roi=roi, mean=np.nanmean(d[ri]), sem=sem(d[ri]),
+                  **{f"S{s}": d[ri][si] for si, s in enumerate(SUBJECTS)}) for (_, _, l, _), d in zip(steps, dvals) for ri, roi in enumerate(ROIS)]
     for m, _, _ in series: print(m, {roi: round(float(np.nanmean(W[m][:, ri])), 3) for ri, roi in enumerate(ROIS)})
-    save_fig(fig, "FigS1_validation_Henderson", dict(figure="Implementation check against Henderson et al. (2023)"), rows); plt.show()
+    for (_, _, l, _), d in zip(steps, dvals): print(l, {roi: f"{np.nanmean(d[ri]):+.1f}%" for ri, roi in enumerate(ROIS)})
+    save_fig(fig, "FigS1_validation_Henderson", dict(figure="Implementation check against Henderson et al. (2023)",
+             steps="B: 100 x (bar k+1 - bar k) / bar k per subject; mean +- SEM across subjects"), rows); plt.show()
 
 
 # ==================== Poster-layout figures (thesis Figs 3-7) ====================
