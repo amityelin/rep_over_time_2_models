@@ -938,8 +938,7 @@ def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
     A decline with session number would mean measurement quality changed across the year."""
     ROWS_ = [("val_r2", _adjacent, "cvR², adjacent sessions", "session"),
              ("val_cc", _adjacent, "r, adjacent sessions", "session"),
-             ("val_r2", np.diag, "R², within session", "session"),
-             ("val_cc", np.diag, "r, within session", "session")]
+             ("val_r2", np.diag, "R², within session", "session")]     # within-session r dropped: same pattern as adjacent-session r
     fig, axs = plt.subplots(len(ROWS_), len(ROIS), figsize=(W_FULL * 1.25, 2.1 * len(ROWS_) + 0.5), squeeze=False, sharey="row")   # same y range per row
     rows, stats_, marks = [], {}, {}
     for i, (k, fx, ylab, xlab) in enumerate(ROWS_):
@@ -964,7 +963,7 @@ def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
     for (i, m), L in marks.items():                          # FDR (BH) across the 4 ROIs, per row and model (as decision #58.1)
         qs_ = fdr_bh([p_ for _, _, _, p_, _ in L])
         for (ax, xx, yy, p_, key), q_ in zip(L, qs_):
-            stats_[key]["q"] = float(q_)
+            stats_[key]["q"] = float(q_); print(f"{key:40s} r = {stats_[key]['r']:+.2f}  q = {q_:.3g}")
             ax.text(xx, yy, stars(q_), ha="left", va="center", fontsize=8, color="#222222")   # trend significance at the line end; r, p, q in the JSON
     for i in range(len(ROWS_)):
         lo, hi = axs[i, 0].get_ylim(); axs[i, 0].set_ylim(lo, hi + 0.08 * (hi - lo))
