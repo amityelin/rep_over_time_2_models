@@ -690,6 +690,10 @@ def _short2(lo, hi):
         a, b = [(f"{v:.{d}f}".rstrip("0").rstrip(".")).replace("-", "−") for v in (lo, hi)]
     return [a, b]
 
+def _pfmt(p):
+    """0.1 -> '0.10', 0.047 -> '0.047', 0.0012 -> '0.0012' (two significant digits, trailing zero kept)."""
+    return f"{p:.2f}" if p >= 0.095 else f"{p:.2g}"
+
 def _p_text(p, nperm):
     return f"p < {1 / (nperm + 1):.3f}" if p <= 1 / (nperm + 1) else f"p = {p:.3f}"
 
@@ -786,7 +790,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
                 ax.plot([a, a, b, b], [yb - 0.03 * span, yb, yb, yb - 0.03 * span], color="#333333", lw=0.8, clip_on=False)
                 ax.text((a + b) / 2, yb - 0.01 * span, stars(q_), ha="center", va="bottom", fontsize=8)
             ax.set_ylim(lo_, max(hi_, top + len(sig) * step))
-            ax.set_title(f"{title}\nFriedman test, p = {out['friedman_p']:.2g}", fontsize=9.5)
+            ax.set_title(f"{title}\nFriedman test, p = {_pfmt(out['friedman_p'])}", fontsize=9.5)
             print(f"   between regions ({model}): Friedman p = {out['friedman_p']:.3g}; " +
                   "; ".join(f"{k} p={v['p']:.3g} q={v['q']:.3g}" for k, v in out["pairs"].items()))
         return out
