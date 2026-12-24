@@ -1294,7 +1294,7 @@ def quality_checks(name, SV, P, models=("SP", "TS"), bad=BAD_SESSIONS):
     save_fig(fig, name, meta, rows); plt.show()
     return res
 
-QUALITY_SUMMARY_MEASURES = [("Single voxel, cvR²", "voxel\ncvR²"), ("Population, similarity", "popu-\nlation"),
+QUALITY_SUMMARY_MEASURES = [("Single voxel, cvR²", "voxel\ncvR²"), ("Population, similarity", "population"),
                             ("RDM (1 − r), Spearman ρ", "RDM\nrank\n1 − r"), ("RDM (1 − r), RMSE", "RDM\nRMSE\n1 − r"),
                             ("RDM (Euclidean), RMSE", "RDM\nRMSE\nEuclid.")]   # only measures that drift in the main analysis (Amit, 2026-12-24)
 
