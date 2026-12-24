@@ -1770,6 +1770,20 @@ def predictor_count_check(name, P, models=("SP", "SP 6 levels", "TS"),
                 res[(lab, m, roi)] = dict(slope=np.array(sl), noise=np.array(nz), r=np.array(rr))
                 rows.append(dict(measure=lab, model=m, roi=roi, slope_per_session=float(np.mean(sl)), noise_sd=float(np.mean(nz)),
                                  drift_r=float(np.mean(rr)), lag1_level=float(np.mean([np.nanmean(np.asarray(G, float)[lag == 1]) for G in Gs]))))
+    tests = []                                                               # paired Wilcoxon across subjects, FDR over the 4 ROIs
+    for _, lab in measures:
+        for st in ("slope", "noise"):
+            for a_, b_ in (("SP", "SP 6 levels"), ("SP", "TS")):
+                ks = [r for r in ROIS if (lab, a_, r) in res and (lab, b_, r) in res]
+                ps = [float(wilcoxon(res[(lab, a_, r)][st], res[(lab, b_, r)][st]).pvalue) for r in ks]
+                for r, p_, q_ in zip(ks, ps, fdr_bh(ps)):
+                    d = res[(lab, a_, r)][st] - res[(lab, b_, r)][st]
+                    tests.append(dict(measure=lab, stat=st, comparison=f"{a_} vs {b_}", roi=r, mean_diff=float(d.mean()),
+                                      n_first_larger=int((d > 0).sum()), p=p_, q=float(q_)))
+    T = pd.DataFrame(tests)
+    for (lab, st, cmp_), g in T.groupby(["measure", "stat", "comparison"], sort=False):
+        print(f"{lab:28s} {st:5s} {cmp_:18s} " + "; ".join(f"{r_.roi} {r_.n_first_larger}/8 q={r_.q:.3g}" for r_ in g.itertuples()))
+    T.to_csv(OUT + name + "_tests.csv", index=False)
     pm = [(k, l) for k, l in measures if l in plot_measures]                  # thesis figure: RDM rank (1 - r) and population (control)
     stl = {"slope": "change per session", "noise": "scatter around the trend (SD)", "r": "drift strength (r)"}
     rowlab = {"RDM (1 − r), Spearman ρ": "RDM rank order\n(1 − r, Spearman ρ)", "Population, similarity": "population\nsimilarity (r)"}
