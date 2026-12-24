@@ -1804,7 +1804,7 @@ def predictor_count_check(name, P, models=("SP", "SP 6 levels", "TS"),
             if i == 0: ax.set_title(sl)
             if j == 0: ax.set_ylabel(rowlab.get(lab, lab))
     h, l = axs[0, 0].get_legend_handles_labels(); fig.legend(h, l, loc="lower center", ncol=3, frameon=False)
-    fig.suptitle("With more predictors, the RDM rank order changes less, not more noisily", fontsize=11, fontweight="bold")
+    fig.suptitle("With more predictors, the RDM rank order tends to change less, without more noise", fontsize=11, fontweight="bold")
     plt.tight_layout(rect=(0, 0.07, 1, 0.95))
     save_fig(fig, name, dict(figure=name, slope="per subject linear fit of the cells on lag; minus sign so that positive = similarity falls with lag",
                              noise="SD of the residuals around that fit", note="Roth & Merriam's 58-predictor SP model is not available here; TS has 58 predictors"), rows)
