@@ -1294,21 +1294,22 @@ def quality_checks(name, SV, P, models=("SP", "TS"), bad=BAD_SESSIONS):
     save_fig(fig, name, meta, rows); plt.show()
     return res
 
-QUALITY_SUMMARY_MEASURES = [("Single voxel, cvR²", "voxel\ncvR²"), ("Single voxel, Pearson's r", "voxel\nPearson r"),
-                            ("Population, similarity", "popu-\nlation"), ("RDM (1 − r), Spearman ρ", "RDM\nrank"),
-                            ("RDM (Euclidean), RMSE", "RDM\nRMSE")]
+QUALITY_SUMMARY_MEASURES = [("Single voxel, cvR²", "voxel\ncvR²"), ("Population, similarity", "popu-\nlation"),
+                            ("RDM (1 − r), Spearman ρ", "RDM\nrank\n1 − r"), ("RDM (1 − r), RMSE", "RDM\nRMSE\n1 − r"),
+                            ("RDM (Euclidean), RMSE", "RDM\nRMSE\nEuclid.")]   # only measures that drift in the main analysis (Amit, 2026-12-24)
 
-def quality_summary(name, res, SV, ex_model="SP", ex_roi="V1", ex_key="val_cc", models=("SP", "TS"), bad=BAD_SESSIONS):
+def quality_summary(name, res, SV, ex_model="SP", ex_roi="V1", ex_key="val_r2", models=("SP", "TS"), bad=BAD_SESSIONS):
     """Compact version of the session-quality check (the per-ROI figure stays in the notebook).
     A: within-session fit (session quality) over sessions, relative to each subject's mean: the dip in sessions 20-25.
     B: example session x session matrix (ex_key of ex_model, ex_roi): low-quality sessions are less similar to every other
        session, whatever the lag, which can mimic or hide drift.
-    C: drift strength for five measures as in the main analysis, with session quality accounted for (partial correlation
+    C: drift strength for the five measures that drift in the main analysis (not single-voxel Pearson's r or Euclidean rank),
+       as in the main analysis, with session quality accounted for (partial correlation
        with lag, controlling for q_i + q_j) and without sessions 20-25. Mean over the four ROIs (subject means over ROIs,
        then mean +/- SEM over subjects); number above = ROIs with FDR q < 0.05 (of 4)."""
     fig = plt.figure(figsize=(W_FULL, 5.2))
     gs = fig.add_gridspec(2, 2, height_ratios=[1, 1.1], width_ratios=[1.45, 1], hspace=0.6, wspace=0.35,
-                          left=0.1, right=0.97, top=0.86, bottom=0.17)
+                          left=0.1, right=0.97, top=0.86, bottom=0.2)
     x = np.arange(1, NSESS + 1)
     # A: session quality
     axA = fig.add_subplot(gs[0, 0])
