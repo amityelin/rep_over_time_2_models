@@ -1305,7 +1305,7 @@ def quality_summary(name, res, models=("SP", "TS"), bad=BAD_SESSIONS):
     measure are joined by a grey line, so a change shows as a slope. Per-ROI values and q in the CSV of quality_checks."""
     vers = [("plain", "main analysis", "o", 1.0, True), ("quality", "session quality accounted for", "s", 0.7, True),
             ("excl", f"without sessions {bad[0] + 1}–{bad[-1] + 1}", "D", 0.45, False)]
-    fig, axs = plt.subplots(1, len(models), figsize=(W_FULL, 2.7), sharey=True)
+    fig, axs = plt.subplots(1, len(models), figsize=(W_FULL, 2.9), sharey=True)
     rows = []
     for j, m in enumerate(models):
         ax = axs[j]; c0 = COL[model_base(m)]
@@ -1322,14 +1322,14 @@ def quality_summary(name, res, models=("SP", "TS"), bad=BAD_SESSIONS):
                                  n_rois_q05=int(sum(res[k][v]["q"] < 0.05 for k in ks))))
             ax.plot(*zip(*pts), color="#888888", lw=1.0, zorder=2)
         ax.axhline(0, color="#999999", lw=0.5, zorder=0)
-        ax.set_xticks(range(len(QUALITY_SUMMARY_MEASURES))); ax.set_xticklabels([s_ for _, s_ in QUALITY_SUMMARY_MEASURES], fontsize=7.5, linespacing=1.0)
-        ax.yaxis.set_major_formatter(TICKFMT); ax.set_xlim(-0.5, len(QUALITY_SUMMARY_MEASURES) - 0.5)
-        if j == 0: ax.set_ylabel("drift strength (r)", fontsize=8.5)
+        ax.set_xticks(range(len(QUALITY_SUMMARY_MEASURES))); ax.set_xticklabels([s_ for _, s_ in QUALITY_SUMMARY_MEASURES], linespacing=1.0)
+        ax.yaxis.set_major_formatter(TICKFMT); ax.set_xlim(-0.45, len(QUALITY_SUMMARY_MEASURES) - 0.55)
+        if j == 0: ax.set_ylabel("drift strength (r)")
         ax.set_title(m, fontsize=10, fontweight="bold")
     h = [plt.Line2D([], [], marker=mk, ls="none", color="#555555", mfc="#555555" if f else "white", ms=5) for _, _, mk, _, f in vers]
-    fig.legend(h, [vl for _, vl, _, _, _ in vers], loc="lower center", ncol=3, frameon=False, fontsize=8)
+    fig.legend(h, [vl for _, vl, _, _, _ in vers], loc="lower center", ncol=3, frameon=False)
     fig.suptitle("Drift persists when session quality is accounted for", fontsize=11, fontweight="bold")
-    plt.tight_layout(rect=(0, 0.1, 1, 0.97))
+    plt.tight_layout(rect=(0, 0.1, 1, 0.97), w_pad=0.3)
     meta = dict(figure=name, summary="per subject mean over V1-hV4 of drift r; mean +/- SEM over subjects",
                 versions="main analysis; partial correlation with lag controlling for q_i + q_j; without sessions 20-25")
     save_fig(fig, name, meta, rows); plt.show()
