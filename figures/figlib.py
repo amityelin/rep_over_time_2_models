@@ -1298,83 +1298,40 @@ QUALITY_SUMMARY_MEASURES = [("Single voxel, cvR²", "voxel\ncvR²"), ("Populatio
                             ("RDM (1 − r), Spearman ρ", "RDM\nrank\n1 − r"), ("RDM (1 − r), RMSE", "RDM\nRMSE\n1 − r"),
                             ("RDM (Euclidean), RMSE", "RDM\nRMSE\nEuclid.")]   # only measures that drift in the main analysis (Amit, 2026-12-24)
 
-def quality_summary(name, res, SV, ex_model="SP", ex_roi="V1", ex_key="val_r2", models=("SP", "TS"), bad=BAD_SESSIONS):
-    """Compact version of the session-quality check (the per-ROI figure stays in the notebook).
-    A: within-session fit (session quality) over sessions, relative to each subject's mean: the dip in sessions 20-25.
-    B: example session x session matrix (ex_key of ex_model, ex_roi): low-quality sessions are less similar to every other
-       session, whatever the lag, which can mimic or hide drift.
-    C: drift strength for the five measures that drift in the main analysis (not single-voxel Pearson's r or Euclidean rank),
-       as in the main analysis, with session quality accounted for (partial correlation
-       with lag, controlling for q_i + q_j) and without sessions 20-25. Mean over the four ROIs (subject means over ROIs,
-       then mean +/- SEM over subjects); number above = ROIs with FDR q < 0.05 (of 4)."""
-    fig = plt.figure(figsize=(W_FULL, 5.2))
-    gs = fig.add_gridspec(2, 2, height_ratios=[1, 1.1], width_ratios=[1.45, 1], hspace=0.6, wspace=0.35,
-                          left=0.1, right=0.97, top=0.86, bottom=0.2)
-    x = np.arange(1, NSESS + 1)
-    # A: session quality
-    axA = fig.add_subplot(gs[0, 0])
-    axA.axvspan(bad[0] + 0.5, bad[-1] + 1.5, color="#eeeeee", lw=0, zorder=0)
-    for m in models:
-        Q = SV.get((m, ex_roi, "val_r2"))
-        if Q is None: continue
-        V = np.array([np.diag(np.asarray(G, float)) for G in Q]); V = V / V.mean(1, keepdims=True)
-        mu, se = V.mean(0), sem(V)
-        axA.fill_between(x, mu - se, mu + se, color=COL[m], alpha=0.2, lw=0)
-        axA.plot(x, mu, color=COL[m], marker=MARK.get(m, "o"), ms=2.5, lw=1.2, label=m)
-    axA.axhline(1, color="#999999", lw=0.5, zorder=0)
-    axA.set_xticks([1, 10, 20, NSESS]); axA.set_xlabel("session", labelpad=1)
-    axA.set_ylabel("within-session R²\n(relative to subject mean)", fontsize=8)
-    axA.set_title(f"A. Session quality ({ex_roi})", loc="left", fontsize=10, fontweight="bold")
-    axA.text(np.mean([bad[0], bad[-1]]) + 1, axA.get_ylim()[1], f"sessions {bad[0] + 1}–{bad[-1] + 1}", ha="center", va="top", fontsize=7.5, color="#555555")
-    axA.legend(frameon=False, fontsize=7.5, loc="lower left", handlelength=1.2)
-    # B: example matrix
-    axB = fig.add_subplot(gs[0, 1])
-    Gs = SV.get((ex_model, ex_roi, ex_key))
-    if Gs is not None:
-        M = np.nanmean(np.asarray(Gs, float), 0); np.fill_diagonal(M, np.nan)
-        lo, hi = np.nanpercentile(M, [2, 98])
-        im = axB.imshow(M, cmap=_cmap_grey_diag(), vmin=lo, vmax=hi, interpolation="nearest")
-        cb = plt.colorbar(im, ax=axB, fraction=0.046, pad=0.04); cb.set_ticks([lo, hi]); cb.ax.set_yticklabels(_short2(lo, hi))
-        cb.ax.tick_params(labelsize=7.5, length=2); cb.outline.set_linewidth(0.4)
-        for e in (bad[0] - 0.5, bad[-1] + 0.5):
-            axB.axhline(e, color="white", lw=0.6, ls=":"); axB.axvline(e, color="white", lw=0.6, ls=":")
-    axB.set_xticks([0, bad[0], NSESS - 1]); axB.set_xticklabels([1, bad[0] + 1, NSESS]); axB.set_yticks([0, bad[0], NSESS - 1]); axB.set_yticklabels([1, bad[0] + 1, NSESS])
-    axB.set_xlabel("test session", labelpad=0); axB.set_ylabel("train session", labelpad=0)
-    for sp_ in axB.spines.values(): sp_.set_visible(False)
-    meas_lab = {"val_cc": "Pearson's r", "val_r2": "cvR²"}.get(ex_key, ex_key)
-    axB.set_title(f"B. {meas_lab}, {ex_model} {ex_roi}", loc="left", fontsize=10, fontweight="bold")
-    # C: summary
-    vers = [("plain", "as in the main analysis", "o", 1.0, True), ("quality", "session quality accounted for", "s", 0.7, True),
+def quality_summary(name, res, models=("SP", "TS"), bad=BAD_SESSIONS):
+    """Thesis figure of the session-quality check: drift strength for the measures that drift in the main analysis, as in
+    the main analysis, with session quality accounted for (partial correlation with lag, controlling for q_i + q_j) and
+    without sessions 20-25. Per subject the mean over V1-hV4, then mean +/- SEM over subjects; the three versions of one
+    measure are joined by a grey line, so a change shows as a slope. Per-ROI values and q in the CSV of quality_checks."""
+    vers = [("plain", "main analysis", "o", 1.0, True), ("quality", "session quality accounted for", "s", 0.7, True),
             ("excl", f"without sessions {bad[0] + 1}–{bad[-1] + 1}", "D", 0.45, False)]
-    sub = gs[1, :].subgridspec(1, len(models), wspace=0.18)
+    fig, axs = plt.subplots(1, len(models), figsize=(W_FULL, 2.7), sharey=True)
     rows = []
     for j, m in enumerate(models):
-        ax = fig.add_subplot(sub[0, j]); c0 = COL[model_base(m)]
+        ax = axs[j]; c0 = COL[model_base(m)]
         for i, (lab, short) in enumerate(QUALITY_SUMMARY_MEASURES):
+            ks = [(lab, m, r) for r in ROIS if (lab, m, r) in res]
+            if not ks: continue
+            pts = []
             for k_, (v, vl, mk, sh, filled) in enumerate(vers):
-                ks = [(lab, m, r) for r in ROIS if (lab, m, r) in res]
-                if not ks: continue
                 S = np.mean([res[k][v]["subj"] for k in ks], 0)              # per subject: mean over ROIs
-                nsig = int(sum(res[k][v]["q"] < 0.05 for k in ks))
-                xx = i + (k_ - 1) * 0.24; mu, se = S.mean(), sem(S)
+                xx = i + (k_ - 1) * 0.22; mu, se = S.mean(), sem(S); pts.append((xx, mu))
                 col = mpl.colors.to_hex(sh * np.array(mpl.colors.to_rgb(c0)) + (1 - sh) * np.ones(3))
-                ax.errorbar([xx], [mu], yerr=[se], fmt=mk, ms=4.5, color=col, mfc=col if filled else "white", mew=1.1, capsize=0, lw=1.0)
-                ax.text(xx, mu + se + 0.012, f"{nsig}", ha="center", va="bottom", fontsize=6.5, color="#333333")
-                rows.append(dict(model=m, measure=lab, version=v, mean_over_rois=float(mu), sem=float(se), n_rois_q05=nsig))
+                ax.errorbar([xx], [mu], yerr=[se], fmt=mk, ms=5, color=col, mfc=col if filled else "white", mew=1.1, capsize=0, lw=1.0, zorder=3)
+                rows.append(dict(model=m, measure=lab, version=v, mean_over_rois=float(mu), sem=float(se),
+                                 n_rois_q05=int(sum(res[k][v]["q"] < 0.05 for k in ks))))
+            ax.plot(*zip(*pts), color="#bbbbbb", lw=0.8, zorder=2)
         ax.axhline(0, color="#999999", lw=0.5, zorder=0)
         ax.set_xticks(range(len(QUALITY_SUMMARY_MEASURES))); ax.set_xticklabels([s_ for _, s_ in QUALITY_SUMMARY_MEASURES], fontsize=7.5, linespacing=1.0)
         ax.yaxis.set_major_formatter(TICKFMT); ax.set_xlim(-0.5, len(QUALITY_SUMMARY_MEASURES) - 0.5)
-        if j == 0: ax.set_ylabel("drift strength (r)\nmean over V1–hV4", fontsize=8)
-        ax.set_title(("C. Drift strength, " if j == 0 else "") + m, loc="left", fontsize=10, fontweight="bold")
-    ylim = [min(a.get_ylim()[0] for a in fig.axes[-len(models):]), max(a.get_ylim()[1] for a in fig.axes[-len(models):])]
-    for a in fig.axes[-len(models):]: a.set_ylim(ylim[0], ylim[1] + 0.02)
+        if j == 0: ax.set_ylabel("drift strength (r)", fontsize=8.5)
+        ax.set_title(m, fontsize=10, fontweight="bold")
     h = [plt.Line2D([], [], marker=mk, ls="none", color="#555555", mfc="#555555" if f else "white", ms=5) for _, _, mk, _, f in vers]
-    fig.legend(h, [vl for _, vl, _, _, _ in vers], loc="lower center", ncol=3, frameon=False, fontsize=8, bbox_to_anchor=(0.5, 0.0))
-    fig.text(0.5, 0.045, "number above each marker: regions with significant drift (of 4; permutation test, FDR q < 0.05)",
-             ha="center", fontsize=7, color="#555555")
-    fig.suptitle("Does session quality explain the drift?", fontsize=12, fontweight="bold", y=0.99)
-    meta = dict(figure=name, example=f"{ex_model} {ex_roi} {ex_key}", summary="mean over ROIs of per-subject drift r; SEM over subjects",
-                count="ROIs with FDR q < 0.05 (FDR across ROIs within measure, model and version)")
+    fig.legend(h, [vl for _, vl, _, _, _ in vers], loc="lower center", ncol=3, frameon=False, fontsize=8)
+    fig.suptitle("Drift with and without session quality accounted for", fontsize=11, fontweight="bold")
+    plt.tight_layout(rect=(0, 0.1, 1, 0.97))
+    meta = dict(figure=name, summary="per subject mean over V1-hV4 of drift r; mean +/- SEM over subjects",
+                versions="main analysis; partial correlation with lag controlling for q_i + q_j; without sessions 20-25")
     save_fig(fig, name, meta, rows); plt.show()
     return meta
 
