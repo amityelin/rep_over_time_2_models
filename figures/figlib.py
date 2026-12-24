@@ -1355,16 +1355,18 @@ def euclid_scale(load_sim, models=("SP", "TS"), subjects=None, rois=None):
 def scale_checks(name, E, SV, models=("SP", "TS")):
     """Check 2: is the Euclidean RMSE drift a change in the overall size of the distances? Top: mean Euclidean distance per
     session (relative to each subject's mean; mean +- SEM), trend over sessions and correlation with session quality.
-    Bottom: drift strength of the Euclidean RMSE, raw vs with each session's RDM divided by its mean distance."""
+    Bottom (one panel): drift strength of the Euclidean RMSE per ROI, raw (filled) vs with each session's RDM divided by its
+    mean distance (open); * FDR q < 0.05 across ROIs within model and version (session-order permutation test)."""
     x = np.arange(1, NSESS + 1); rows, stats_ = [], {}
-    fig, axs = plt.subplots(2, len(ROIS), figsize=(W_FULL * 1.25, 4.6), squeeze=False)
+    fig = plt.figure(figsize=(W_FULL, 4.6))
+    gs = fig.add_gridspec(2, len(ROIS), height_ratios=[1, 1.1], hspace=0.7, wspace=0.35, left=0.12, right=0.98, top=0.88, bottom=0.17)
     for j, roi in enumerate(ROIS):
-        ax = axs[0, j]
+        ax = fig.add_subplot(gs[0, j])
         for m in models:
             if (m, roi) not in E: continue
             Mn = np.array([v / v.mean() for v in E[(m, roi)]["mdist"]]); mu, se = Mn.mean(0), sem(Mn)
             ax.fill_between(x, mu - se, mu + se, color=COL[model_base(m)], alpha=0.2, lw=0)
-            ax.plot(x, mu, color=COL[model_base(m)], marker=MARK.get(m, "o"), ms=2.5, lw=1.2)
+            ax.plot(x, mu, color=COL[model_base(m)], marker=MARK.get(m, "o"), ms=2, lw=1.1)
             tr = [np.corrcoef(v, x)[0, 1] for v in E[(m, roi)]["mdist"]]
             Q = SV.get((m, roi, "val_r2")); qr = [np.corrcoef(v, np.diag(np.asarray(G, float)))[0, 1] for v, G in zip(E[(m, roi)]["mdist"], Q)] if Q is not None else []
             null = np.array([np.mean([np.corrcoef(v[p], x)[0, 1] for v in E[(m, roi)]["mdist"]]) for p in PERMS])
@@ -1372,29 +1374,38 @@ def scale_checks(name, E, SV, models=("SP", "TS")):
             raw = drift_generic(E[(m, roi)]["raw"], +1.0); sc = drift_generic(E[(m, roi)]["scaled"], +1.0)
             stats_[(m, roi)] = dict(trend_r=float(np.mean(tr)), trend_p=float(ptr), quality_r=float(np.mean(qr)) if qr else np.nan,
                                     rmse_raw=raw, rmse_scale_free=sc)
-            rows.append(dict(model=m, roi=roi, mean_distance_trend_r=float(np.mean(tr)), trend_p=float(ptr),
-                             mean_distance_vs_quality_r=float(np.mean(qr)) if qr else np.nan,
-                             rmse_drift_raw=raw["mean"], p_raw=raw["p"], rmse_drift_scale_free=sc["mean"], p_scale_free=sc["p"]))
-        ax.axhline(1, color="#999999", lw=0.5, zorder=0); ax.set_title(roi); ax.set_xticks([1, 10, 20, NSESS]); ax.yaxis.set_major_formatter(TICKFMT)
+        ax.axhline(1, color="#999999", lw=0.5, zorder=0); ax.set_title(roi); ax.set_xticks([1, 15, NSESS]); ax.yaxis.set_major_formatter(TICKFMT)
         ax.set_xlabel("session", labelpad=0)
-        if j == 0: ax.set_ylabel("mean Euclidean distance\n(relative to subject mean)", fontsize=8.5)
-        ax = axs[1, j]
+        if j == 0: ax.set_ylabel("mean distance\n(relative to mean)")
+    for m in models:                                                         # FDR across ROIs, per model and version
+        for key_ in ("rmse_raw", "rmse_scale_free"):
+            ks = [r for r in ROIS if (m, r) in stats_]
+            for r, q in zip(ks, fdr_bh([stats_[(m, r)][key_]["p"] for r in ks])): stats_[(m, r)][key_]["q"] = float(q)
+    for (m, roi), d in stats_.items():
+        rows.append(dict(model=m, roi=roi, mean_distance_trend_r=d["trend_r"], trend_p=d["trend_p"], mean_distance_vs_quality_r=d["quality_r"],
+                         rmse_drift_raw=d["rmse_raw"]["mean"], p_raw=d["rmse_raw"]["p"], q_raw=d["rmse_raw"]["q"],
+                         rmse_drift_scale_free=d["rmse_scale_free"]["mean"], p_scale_free=d["rmse_scale_free"]["p"], q_scale_free=d["rmse_scale_free"]["q"]))
+    ax = fig.add_subplot(gs[1, :]); top = 0
+    for i, roi in enumerate(ROIS):
         for k_, m in enumerate(models):
             if (m, roi) not in stats_: continue
+            pts = []
             for v_, (key_, filled) in enumerate([("rmse_raw", True), ("rmse_scale_free", False)]):
-                d = stats_[(m, roi)][key_]; xx = k_ * 0.9 + v_ * 0.35
-                ax.errorbar(xx, d["mean"], yerr=sem(d["subj"]), fmt=MARK.get(m, "o"), ms=5, color=COL[model_base(m)],
-                            mfc=COL[model_base(m)] if filled else "white", mew=1.1, capsize=0)
-                ax.text(xx, d["mean"] + sem(d["subj"]) + 0.01, fmt_p(d["p"]).replace(" ", ""), ha="center", va="bottom", fontsize=6.5, rotation=90)
-        ax.axhline(0, color="#999999", lw=0.5, zorder=0); ax.set_xticks([0.175, 1.075]); ax.set_xticklabels([model_base(m) for m in models])
-        ax.set_xlim(-0.4, 1.5); ax.yaxis.set_major_formatter(TICKFMT)
-        if j == 0: ax.set_ylabel("Euclidean RMSE\ndrift strength (r)", fontsize=8.5)
-    h = [plt.Line2D([], [], marker="o", ls="none", color="#555555", ms=5), plt.Line2D([], [], marker="o", ls="none", color="#555555", mfc="white", ms=5)]
-    fig.legend(h, ["distances as computed", "each session's distances divided by their mean"], loc="lower center", ncol=2, frameon=False, fontsize=8.5)
-    fig.suptitle("Is the Euclidean RMSE drift a change in the size of the distances?", fontsize=12, fontweight="bold")
-    plt.tight_layout(rect=(0, 0.06, 1, 0.96))
+                d = stats_[(m, roi)][key_]; xx = i + (k_ - 0.5) * 0.36 + (v_ - 0.5) * 0.14; mu, se = d["mean"], sem(d["subj"])
+                ax.errorbar(xx, mu, yerr=se, fmt=MARK.get(m, "o"), ms=5, color=COL[model_base(m)],
+                            mfc=COL[model_base(m)] if filled else "white", mew=1.1, capsize=0, zorder=3)
+                if d["q"] < 0.05: ax.text(xx, mu + se + 0.008, "*", ha="center", va="bottom", fontsize=9)
+                pts.append((xx, mu)); top = max(top, mu + se)
+            ax.plot(*zip(*pts), color="#888888", lw=0.9, zorder=2)
+    ax.axhline(0, color="#999999", lw=0.5, zorder=0)
+    ax.set_xticks(range(len(ROIS))); ax.set_xticklabels(ROIS); ax.set_xlim(-0.6, len(ROIS) - 0.4); ax.set_ylim(top=top + 0.05)
+    ax.yaxis.set_major_formatter(TICKFMT); ax.set_ylabel("Euclidean RMSE\ndrift strength (r)")
+    h = [plt.Line2D([], [], marker=MARK.get(m, "o"), ls="none", color=COL[model_base(m)], ms=5) for m in models] + \
+        [plt.Line2D([], [], marker="o", ls="none", color="#555555", ms=5), plt.Line2D([], [], marker="o", ls="none", color="#555555", mfc="white", ms=5)]
+    fig.legend(h, list(models) + ["distances as computed", "divided by the session's mean distance"], loc="lower center", ncol=4, frameon=False)
+    fig.suptitle("Euclidean RMSE drift is mostly a change in the size of the distances", fontsize=11, fontweight="bold")
     meta = dict(figure=name, trend="per subject r(mean distance, session number), group mean, two-sided session-order permutation test",
-                quality="per subject r(mean distance, within-session R2)", drift="session-order permutation test as in the main analysis (sign: increase = drift)")
+                quality="per subject r(mean distance, within-session R2)", drift="session-order permutation test as in the main analysis (sign: increase = drift); * FDR q < 0.05 across ROIs")
     save_fig(fig, name, meta, rows); plt.show()
     return stats_
 
