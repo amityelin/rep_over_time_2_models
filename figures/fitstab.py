@@ -29,7 +29,7 @@ import numpy as np
 import h5py
 import scipy.io as sio
 import nibabel as nib
-from figlib import NSD, FITS, ROIS, CODES, SP_VREG, SUBJECTS, NSESS, TS_TAG
+from figlib import NSD, FITS, ROIS, CODES, SP_VREG, SUBJECTS, NSESS, TS_TAG, TS_PRF
 
 V1D = "/content/drive/MyDrive/V1_Drift/"
 SP_PRF = {"SP": V1D + "prfsample_expand/", "SP 6 levels": None}         # None: located by find_sp6_folder()
@@ -95,7 +95,7 @@ def sp_designs(s, roi, model="SP", max_vox=None, seed=0):
 
 def ts_fit_file(s, roi):
     fns = glob.glob(FITS + f"S{s:02d}/FAST_CROSS_SESSION/S{s:02d}_{roi}_texture_pyramid_OLS_4ori_4sf_"
-                    f"pcaHL_HendersonGroups_{roi}_{TS_TAG}_use_nsd_grid5_pRFs_*cross_session.h5py")
+                    f"pcaHL_HendersonGroups_{roi}_{TS_TAG}_use_{TS_PRF}_pRFs_*cross_session.h5py")   # current pRF matching (figlib.TS_PRF)
     if not fns: raise FileNotFoundError(f"TS cross-session fit file for S{s} {roi}")
     return fns[0]
 
@@ -131,6 +131,7 @@ def design_metrics(F, sess):
     for i, x in enumerate(X):
         Z = x[:, :-1] - x[:, :-1].mean(0); sd = Z.std(0); ok = sd > 1e-12 * max(sd.max(), 1e-300)
         Z = Z[:, ok] / sd[ok]
+        if Z.shape[1] == 0 or not np.all(np.isfinite(Z)): continue          # degenerate design (constant or non-finite predictors): leave NaN
         sv = np.linalg.svd(Z, compute_uv=False); out["cond"][i] = sv[0] / max(sv[-1], 1e-300)
         vif = np.diag(np.linalg.pinv(np.corrcoef(Z, rowvar=False))) if Z.shape[1] > 1 else np.ones(1)
         out["vif_median"][i], out["vif_max"][i] = np.median(vif), np.max(vif)
