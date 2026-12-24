@@ -1751,8 +1751,9 @@ def tuning_change_checks(name, Dc, SV):
     return res, ac
 
 def predictor_count_check(name, P, models=("SP", "SP 6 levels", "TS"),
-                          measures=(("Population response similarity", "Population, similarity"), ("RDM (1−r), Spearman", "RDM (1 − r), Spearman ρ"),
-                                    ("RDM (Euclidean), Spearman", "RDM (Euclidean), Spearman ρ"))):
+                          measures=(("RDM (1−r), Spearman", "RDM (1 − r), Spearman ρ"), ("Population response similarity", "Population, similarity"),
+                                    ("RDM (Euclidean), Spearman", "RDM (Euclidean), Spearman ρ")),
+                          plot_measures=("RDM (1 − r), Spearman ρ", "Population, similarity"), plot_stats=("slope", "noise")):
     """Check 5: is drift harder to detect with more predictors because the fits are noisier? Per model (18, 26, 58 predictors)
     and unitless measure: the change per session of lag (slope, sign: positive = drift), the scatter of the cells around the lag
     trend (noise) and the drift r. Same slope with more scatter = the larger model is noisier, not more stable."""
@@ -1769,11 +1770,14 @@ def predictor_count_check(name, P, models=("SP", "SP 6 levels", "TS"),
                 res[(lab, m, roi)] = dict(slope=np.array(sl), noise=np.array(nz), r=np.array(rr))
                 rows.append(dict(measure=lab, model=m, roi=roi, slope_per_session=float(np.mean(sl)), noise_sd=float(np.mean(nz)),
                                  drift_r=float(np.mean(rr)), lag1_level=float(np.mean([np.nanmean(np.asarray(G, float)[lag == 1]) for G in Gs]))))
-    fig, axs = plt.subplots(len(measures), 3, figsize=(W_FULL * 1.25, 1.9 * len(measures) + 0.8), squeeze=False)
+    pm = [(k, l) for k, l in measures if l in plot_measures]                  # thesis figure: RDM rank (1 - r) and population (control)
+    stl = {"slope": "change per session", "noise": "scatter around the trend (SD)", "r": "drift strength (r)"}
+    rowlab = {"RDM (1 − r), Spearman ρ": "RDM rank order\n(1 − r, Spearman ρ)", "Population, similarity": "population\nsimilarity (r)"}
+    fig, axs = plt.subplots(len(pm), len(plot_stats), figsize=(W_FULL, 2.0 * len(pm) + 1.0), squeeze=False)
     pal = {"SP": COL["SP"], "SP 6 levels": COL["SP 6 levels"], "TS": COL["TS"]}; mk = {"SP": "o", "SP 6 levels": "D", "TS": "s"}
     nm = {"SP": "SP, 18 predictors", "SP 6 levels": "SP, 26 predictors", "TS": "TS, 58 predictors"}
-    for i, (key, lab) in enumerate(measures):
-        for j, (st, sl) in enumerate([("slope", "change per session"), ("noise", "scatter around trend (SD)"), ("r", "drift strength (r)")]):
+    for i, (key, lab) in enumerate(pm):
+        for j, (st, sl) in enumerate([(s_, stl[s_]) for s_ in plot_stats]):
             ax = axs[i, j]
             for k_, m in enumerate(models):
                 xs = np.arange(len(ROIS)) + (k_ - 1) * 0.22
@@ -1782,11 +1786,12 @@ def predictor_count_check(name, P, models=("SP", "SP 6 levels", "TS"),
                 ax.errorbar(xs, mu, yerr=se, fmt=mk[m], color=pal[m], ms=4, capsize=0, lw=0.9, label=nm[m])
             ax.set_xticks(range(len(ROIS))); ax.set_xticklabels(ROIS); ax.yaxis.set_major_formatter(TICKFMT)
             if st != "noise": ax.axhline(0, color="#999999", lw=0.5)
+            else: ax.set_ylim(0, ax.get_ylim()[1] * 1.05)                    # from zero: the noise is similar, not zoomed in
             if i == 0: ax.set_title(sl)
-            if j == 0: ax.set_ylabel(lab.replace(", ", ",\n"), fontsize=8)
-    h, l = axs[0, 0].get_legend_handles_labels(); fig.legend(h, l, loc="lower center", ncol=3, frameon=False, fontsize=8.5)
-    fig.suptitle("Does drift fade with more predictors because the fits are noisier?", fontsize=12, fontweight="bold")
-    plt.tight_layout(rect=(0, 0.05, 1, 0.95))
+            if j == 0: ax.set_ylabel(rowlab.get(lab, lab))
+    h, l = axs[0, 0].get_legend_handles_labels(); fig.legend(h, l, loc="lower center", ncol=3, frameon=False)
+    fig.suptitle("With more predictors, the RDM rank order changes less, not more noisily", fontsize=11, fontweight="bold")
+    plt.tight_layout(rect=(0, 0.07, 1, 0.95))
     save_fig(fig, name, dict(figure=name, slope="per subject linear fit of the cells on lag; minus sign so that positive = similarity falls with lag",
                              noise="SD of the residuals around that fit", note="Roth & Merriam's 58-predictor SP model is not available here; TS has 58 predictors"), rows)
     plt.show()
