@@ -79,7 +79,9 @@ def sp_designs(s, roi, model="SP", max_vox=None, seed=0):
     with h5py.File(fn, "r") as f:
         allimg = f["allImgs"][:].astype(int); row = {int(v): i for i, v in enumerate(allimg)}
         rows = np.array([row.get(int(v), -1) for v in ids])
-        if np.any(rows < 0): raise RuntimeError(f"{fn}: {np.sum(rows < 0)} trials without pRF samples")
+        miss = rows < 0                                                       # trials without pRF samples: dropped, as SP notebook 2
+        if miss.any(): print(f"   {os.path.basename(fn)}: {miss.sum()} trial(s) without pRF samples, set to NaN and dropped")
+        rows = np.where(miss, 0, rows)
         L, O = int(f.attrs["numLevels"]), int(f.attrs["numOrientations"])
         for rn in [int(r) for r in f["rois"][:]]:
             vi = np.asarray(f[f"voxel_ids/roi_{rn}"][:]).astype(int)
@@ -90,8 +92,9 @@ def sp_designs(s, roi, model="SP", max_vox=None, seed=0):
             lo = f[f"prfSampleLevOri/roi_{rn}"][:, keep[0]:keep[-1] + 1][:, keep - keep[0]]       # [image, voxel, L, O]
             lv = f[f"prfSampleLev/roi_{rn}"][:, keep[0]:keep[-1] + 1][:, keep - keep[0]]          # [image, voxel, L + 2]
             for k, v in enumerate(keep):
-                F = np.concatenate([lo[rows, k].reshape(len(rows), L * O, order="F"), lv[rows, k, -2:]], 1)
-                yield vi[v], F.astype(np.float64)
+                F = np.concatenate([lo[rows, k].reshape(len(rows), L * O, order="F"), lv[rows, k, -2:]], 1).astype(np.float64)
+                F[miss] = np.nan
+                yield vi[v], F
 
 def ts_fit_file(s, roi):
     fns = glob.glob(FITS + f"S{s:02d}/FAST_CROSS_SESSION/S{s:02d}_{roi}_texture_pyramid_OLS_4ori_4sf_"
@@ -123,6 +126,7 @@ def design_metrics(F, sess):
     """F: [trial, predictor] for all trials; sess: list of trial-index arrays, one per session.
     Per session: condition number and VIFs of the z-scored predictors, leverage, and the expected excess
     out-of-sample error for the adjacent sessions (mean of i -> i-1 and i -> i+1), in noise-variance units."""
+    sess = [t[np.all(np.isfinite(F[t]), 1)] for t in sess]                   # drop trials without features (NaN rows)
     X = [np.c_[F[t], np.ones(len(t))] for t in sess]
     G = [x.T @ x for x in X]; Gi = [np.linalg.pinv(g) for g in G]
     n, p = len(sess[0]), F.shape[1]
