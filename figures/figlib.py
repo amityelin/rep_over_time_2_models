@@ -715,11 +715,15 @@ def _short(v):
     return t.replace("-", "−")
 
 def _short2(lo, hi):
-    """Colour-bar end labels: as _short, with more decimals when the two ends would otherwise print the same (0.020 vs 0.026)."""
-    a, b = _short(lo), _short(hi)
-    for d in range(3, 7):
+    """Colour-bar end labels with two significant digits (0.0149 -> '0.015', 0.0213 -> '0.021', 0.893 -> '0.89', 5807 -> '5807'),
+    more if the two ends would print the same."""
+    def f(v, sig):
+        if abs(v) >= 100: t = f"{v:.0f}"
+        else: t = np.format_float_positional(float(v), precision=sig, unique=False, fractional=False, trim="-")
+        return t.replace("-", "−")
+    for sig in range(2, 7):
+        a, b = f(lo, sig), f(hi, sig)
         if a != b: break
-        a, b = [(f"{v:.{d}f}".rstrip("0").rstrip(".")).replace("-", "−") for v in (lo, hi)]
     return [a, b]
 
 def _pfmt(p):
