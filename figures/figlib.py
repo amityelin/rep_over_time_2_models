@@ -1102,7 +1102,8 @@ def figure_drift_classic_landscape(name, get, models, key, measure_label, sign=-
             gs = outer[0, j].subgridspec(nroi, 5, width_ratios=[0.8, 0.87, 0.89, 0.7, 0.89], wspace=0.0, hspace=0.85)   # inches per block (~4.15):
             # matrix | colour bar + its labels + lag y ticks | lag | gap | permutation: about the same distance between the panel frames
             bspec = outer[1, j].subgridspec(1, 3, width_ratios=[0.45, 1, 0.45])[1] if has_drift else None
-            if not has_drift:                                                # bottom row kept empty: no region drifts, so no comparison
+            if not has_drift and any_drift:                                  # one model drifts, the other not: say so; if neither drifts the
+                                                                             # empty bottom row is cropped (same panel size as the other figures)
                 axn = fig.add_subplot(outer[1, j]); axn.axis("off")
                 axn.text(0.5, 0.5, "no drift", ha="center", va="center", fontsize=8, color="#555555", transform=axn.transAxes)
             n_here = 3 + (1 if has_drift else 0); lets = "ABCDEFGHIJ"[nlet:nlet + n_here]; nlet += n_here
