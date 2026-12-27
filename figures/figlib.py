@@ -1763,16 +1763,16 @@ def predictor_count_check(name, P, models=("SP", "SP 6 levels", "TS"),
             for roi in ROIS:
                 Gs = P.get((m, key, roi))
                 if Gs is None: continue
-                sl, nz, rr = [], [], []
+                sl, nz, rr, l1 = [], [], [], []
                 for G in Gs:
-                    G = np.asarray(G, float); y = G[OFF]; x = lag[OFF].astype(float)
+                    G = np.asarray(G, float); y = G[OFF]; x = lag[OFF].astype(float); l1.append(np.nanmean(G[lag == 1]))
                     b = np.polyfit(x, y, 1); sl.append(-b[0]); nz.append(np.std(y - np.polyval(b, x))); rr.append(-np.corrcoef(y, x)[0, 1])
-                res[(lab, m, roi)] = dict(slope=np.array(sl), noise=np.array(nz), r=np.array(rr))
+                res[(lab, m, roi)] = dict(slope=np.array(sl), noise=np.array(nz), r=np.array(rr), lag1=np.array(l1))
                 rows.append(dict(measure=lab, model=m, roi=roi, slope_per_session=float(np.mean(sl)), noise_sd=float(np.mean(nz)),
                                  drift_r=float(np.mean(rr)), lag1_level=float(np.mean([np.nanmean(np.asarray(G, float)[lag == 1]) for G in Gs]))))
     tests = []                                                               # paired Wilcoxon across subjects, FDR over the 4 ROIs
     for _, lab in measures:
-        for st in ("slope", "noise"):
+        for st in ("slope", "noise", "lag1"):                                # lag1 = adjacent-session level (TS lower than SP?)
             for a_, b_ in (("SP", "SP 6 levels"), ("SP", "TS")):
                 ks = [r for r in ROIS if (lab, a_, r) in res and (lab, b_, r) in res]
                 ps = [float(wilcoxon(res[(lab, a_, r)][st], res[(lab, b_, r)][st]).pvalue) for r in ks]
