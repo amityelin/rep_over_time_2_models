@@ -2344,8 +2344,9 @@ def predictor_count_check(name, P, models=("SP", "SP 6 levels", "TS"),
         print(f"{lab:28s} {st:5s} {cmp_:18s} " + "; ".join(f"{r_.roi} {r_.n_first_larger}/8 q={r_.q:.3g}" for r_ in g.itertuples()))
     T.to_csv(OUT + name + "_tests.csv", index=False)
     pm = [(k, l) for k, l in measures if l in plot_measures]                  # thesis figure: RDM rank (1 - r) and population (control)
-    stl = {"slope": "change per session", "noise": "scatter around the trend (SD)", "r": "drift strength (r)"}
-    rowlab = {"RDM (1 − r), Spearman ρ": "RDM rank order\n(1 − r, Spearman ρ)", "Population, similarity": "population\nsimilarity (r)"}
+    stl = {"slope": "Decline per session (slope)", "noise": "Scatter around the trend (SD)", "r": "drift strength (r)"}
+    rowlab = {"RDM (1 − r), Spearman ρ": "RDM rank order (1 − r)", "Population, similarity": "Population (control)"}
+    unit = {"RDM (1 − r), Spearman ρ": "ρ", "Population, similarity": "r"}
     fig, axs = plt.subplots(len(pm), len(plot_stats), figsize=(W_FULL, 2.0 * len(pm) + 1.0), squeeze=False)
     pal = {"SP": COL["SP"], "SP 6 levels": COL["SP 6 levels"], "TS": COL["TS"]}; mk = {"SP": "o", "SP 6 levels": "D", "TS": "s"}
     nm = {"SP": "SP, 18 predictors", "SP 6 levels": "SP, 26 predictors", "TS": "TS, 58 predictors"}
@@ -2361,10 +2362,12 @@ def predictor_count_check(name, P, models=("SP", "SP 6 levels", "TS"),
             if st != "noise": ax.axhline(0, color="#999999", lw=0.5)
             else: ax.set_ylim(0, ax.get_ylim()[1] * 1.05)                    # from zero: the noise is similar, not zoomed in
             if i == 0: ax.set_title(sl)
-            if j == 0: ax.set_ylabel(rowlab.get(lab, lab))
+            u_ = unit.get(lab, "")
+            yl = f"Δ{u_} per session" if st == "slope" else (f"SD of residuals ({u_})" if st == "noise" else sl)
+            ax.set_ylabel(f"{rowlab.get(lab, lab)}\n{yl}" if j == 0 else yl)   # the first column also names the measure
     h, l = axs[0, 0].get_legend_handles_labels(); fig.legend(h, l, loc="lower center", ncol=3, frameon=False)
     fig.suptitle("With more predictors, the RDM rank order tends to change less, without more noise", fontsize=11, fontweight="bold")
-    plt.tight_layout(rect=(0, 0.07, 1, 0.95))
+    plt.tight_layout(rect=(0, 0.07, 1, 0.95), h_pad=1.8)
     for ax_ in axs.ravel(): ax_.yaxis.set_major_locator(MaxNLocator(4, steps=[1, 2, 5, 10]))   # round ticks (0.0005, 0.001 ...)
     label_panels(fig, [(axs[i_, j_], "ABCDEFGH"[i_ * axs.shape[1] + j_]) for i_ in range(axs.shape[0]) for j_ in range(axs.shape[1])])
     save_fig(fig, name, dict(figure=name, slope="per subject linear fit of the cells on lag; minus sign so that positive = similarity falls with lag",
