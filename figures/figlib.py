@@ -99,9 +99,22 @@ def stars(q):
 def sem(a, axis=0):
     a = np.asarray(a, float); return np.nanstd(a, axis=axis, ddof=1) / np.sqrt(np.sum(np.isfinite(a), axis=axis))
 
+SHOW_TITLES = False                                             # figure titles live in the thesis captions, not in the images
+
+def _drop_titles(fig):
+    """Remove the figure title (suptitle, or a bold >= 11.5 pt centred text at the very top) before saving; the bounding
+    box is tight, so the freed space is cropped. Block headers and smaller subtitles stay."""
+    if getattr(fig, "_suptitle", None) is not None:
+        fig._suptitle.remove(); fig._suptitle = None
+    for t in list(fig.texts):
+        x, y = t.get_position()
+        if t.get_fontsize() >= 11.5 and t.get_fontweight() in ("bold", 700) and y >= 0.975 and t.get_ha() == "center":
+            t.remove()
+
 def save_fig(fig, name, meta, rows):
     """PNG (300 dpi) + PDF + CSV of every plotted number + JSON with the full configuration (traceability)."""
     os.makedirs(OUT, exist_ok=True)
+    if not SHOW_TITLES: _drop_titles(fig)
     for ax_ in fig.axes:                                                     # every default numeric axis: no trailing zeros (0.30 -> 0.3), real minus
         for a_ in (ax_.xaxis, ax_.yaxis):
             if type(a_.get_major_formatter()) is mpl.ticker.ScalarFormatter and a_.get_scale() == "linear":
