@@ -763,7 +763,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
           for sp_ in ax.spines.values(): sp_.set_visible(False)
           cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04); cb.set_ticks([lo, hi])
           cb.ax.set_yticklabels(_short2(lo, hi)); cb.ax.tick_params(labelsize=7 if compact else 8, length=2, pad=1); cb.outline.set_linewidth(0.4)
-          if roi_labels: ax.text(-0.95 if compact else (-0.85 if ylabels == "last" else -0.62), 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11, fontweight="bold")
+          if roi_labels: ax.text(-0.95 if compact else (-1.15 if perm2 else (-0.85 if ylabels == "last" else -0.62)), 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11, fontweight="bold")
           if i == 0: ax.set_title(f"mean {measure_label}"); top_ax["mat"] = ax
         # (b) measure vs lag
         ax = fig.add_subplot(gs[i, cols[1]]); C = np.array([lag_curve(G) for G in Gs]); x = np.arange(1, NSESS)
@@ -1063,7 +1063,7 @@ def figure_drift_landscape(name, get, models, key, measure_label, sign=-1.0, all
     for j, (m, lab) in enumerate(models):
         rois, pre, has_drift = pres[m]
         x0 = (left_in + j * (blk_w + gap_in)) / W_LAND; x1 = (left_in + j * (blk_w + gap_in) + blk_w) / W_LAND
-        gs = fig.add_gridspec(nroi, 5, width_ratios=[0.95, 1.25, 1.1, 0.3, 1.1], wspace=0.05, hspace=0.95,
+        gs = fig.add_gridspec(nroi, 5, width_ratios=[0.8, 1.2, 1.15, 0.3, 1.15], wspace=0.05, hspace=0.95,
                               left=x0, right=x1, top=1 - top_in / H, bottom=bot_in / H)
         n_here = 3 + (1 if has_drift else 0); lets = "ABCDEFGHIJ"[nlet:nlet + n_here]; nlet += n_here
         mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, has_drift,
