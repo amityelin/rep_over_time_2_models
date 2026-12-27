@@ -705,7 +705,7 @@ def _drift_pre(get, model, key, sign):
     return rois, pre, bool(rois) and bool(np.any(fdr_bh(p_pre) < 0.05))
 
 def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, show_between_row,
-                 roi_labels=True, ylabels=True, cols=(0, 1, 2)):
+                 roi_labels=True, ylabels=True, cols=(0, 1, 2), compact=False):
     """Draw one model's per-ROI rows (matrix | measure vs lag | permutation test) into gs, plus the between-ROI row
     (only if this model drifts in some ROI; comparing drift across regions is meaningless otherwise, cf. Roth & Merriam Fig. 1F)."""
     rows, stats, subj_r, subj_rel, perm_axes = [], {}, {}, {}, {}
@@ -740,9 +740,10 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
         ax.fill_between(x, mu - se, mu + se, color=mcol, alpha=0.25, lw=0, zorder=2)
         ax.plot(x, mu, color=mcol, lw=1.8, zorder=3)
         _lag_axes(ax); ax.yaxis.set_major_formatter(TICKFMT); ax.set_xlabel("session lag" if i == len(rois) - 1 else "", labelpad=0)
-        if i == 0: ax.set_title(f"{measure_label}\nvs session lag")
+        if compact: ax.yaxis.set_major_locator(MaxNLocator(3)); ax.set_xticks([1, 15, 29])
+        if i == 0: ax.set_title(f"{measure_label} vs lag" if compact else f"{measure_label}\nvs session lag", fontsize=9 if compact else None)
         if cols[0] is None and roi_labels:
-            ax.text(-0.62, 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11, fontweight="bold")
+            ax.text(-0.9 if compact else -0.62, 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11, fontweight="bold")
         rows += [dict(model=model, roi=roi, lag=int(l), mean=m_, sem=s_) for l, m_, s_ in zip(x, mu, se)]
         # (c) permutation test
         ax = fig.add_subplot(gs[i, cols[2]])
@@ -753,13 +754,17 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
         ax.set_xlabel("drift strength (mean r)" if i == len(rois) - 1 else "", labelpad=0)
         lo_, hi_ = min(g_null.min(), g_obs, 0), max(g_null.max(), g_obs); pad = 0.08 * (hi_ - lo_)
         ax.set_xlim(lo_ - pad, hi_ + 2.5 * pad)                              # room right of the observed line
-        ax.xaxis.set_major_locator(MaxNLocator(3, symmetric=False)); ax.xaxis.set_major_formatter(TICKFMT)
+        ax.xaxis.set_major_locator(MaxNLocator(2 if compact else 3, symmetric=False)); ax.xaxis.set_major_formatter(TICKFMT)
+        if compact: ax.set_xlabel("drift r" if i == len(rois) - 1 else "", labelpad=0)
         perm_axes[roi] = (ax, i)                                             # title (q) set after the FDR correction
     q = fdr_bh([stats[r]["p"] for r in rois])                                # FDR across ROIs
     for r, qq in zip(rois, q): stats[r]["q"] = qq
     for r, (ax_, i_) in perm_axes.items():                                   # p only (FDR q); r and subject counts in the JSON
-        ax_.set_title(("permutation test\n" if i_ == 0 else "") + f"r = {stats[r]['mean']:.2f}, " + fmt_p(stats[r]["q"]),
-                      fontsize=10 if i_ == 0 else 9.5)                       # drift strength (group mean r) and its FDR-corrected p
+        if compact:
+            ax_.set_title(f"r = {stats[r]['mean']:.2f}".replace("-", "−") + "\n" + fmt_p(stats[r]["q"]), fontsize=8.5)
+        else:
+            ax_.set_title(("permutation test\n" if i_ == 0 else "") + f"r = {stats[r]['mean']:.2f}, " + fmt_p(stats[r]["q"]),
+                          fontsize=10 if i_ == 0 else 9.5)                       # drift strength (group mean r) and its FDR-corrected p
     def _between(ax, vals, ylabel, title):                                   # ax None: statistics only (reported in the text / JSON)
         V = np.column_stack([vals[r] for r in rois]); xs = np.arange(len(rois))
         ok = np.all(np.isfinite(V), 1); out = dict(n=int(ok.sum()))
@@ -791,7 +796,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
                 ax.plot([a, a, b, b], [yb - 0.03 * span, yb, yb, yb - 0.03 * span], color="#333333", lw=0.8, clip_on=False)
                 ax.text((a + b) / 2, yb - 0.01 * span, stars(q_), ha="center", va="bottom", fontsize=8)
             ax.set_ylim(lo_, max(hi_, top + len(sig) * step))
-            ax.set_title(f"{title}\nFriedman test, p = {_pfmt(out['friedman_p'])}", fontsize=9.5)
+            ax.set_title(f"By region\nFriedman p = {_pfmt(out['friedman_p'])}" if compact else f"{title}\nFriedman test, p = {_pfmt(out['friedman_p'])}", fontsize=8.5 if compact else 9.5)
             print(f"   between regions ({model}): Friedman p = {out['friedman_p']:.3g}; " +
                   "; ".join(f"{k} p={v['p']:.3g} q={v['q']:.3g}" for k, v in out["pairs"].items()))
         return out
@@ -901,6 +906,38 @@ def figure_drift_per_roi_stacked(name, get, models, key, measure_label, sign=-1.
         meta_all[lab] = mm
         print(f"{name} {lab}: " + "; ".join(f"{r} r={stats[r]['mean']:.3f} q={stats[r]['q']:.3g}" for r in rois))
     return meta_all
+
+def figure_controls_paged(name, get, members, key, measure_label, sign=-1.0, title=None, per_page=3, row_h=1.3, betw_h=1.9):
+    """The control figure in its original configuration (per condition: rows ROIs, measure vs lag | permutation test,
+    + drift strength by region), at print size: per_page conditions side by side per image, one image per A4 page
+    (<name>_part1, _part2; caption under the last part). Block width is the same on every page."""
+    mem = [m for m in members if _drift_pre(get, m, key, sign)[0]]
+    if not mem: print(f"skip {name}: no data"); return None
+    pages = [mem[i:i + per_page] for i in range(0, len(mem), per_page)]
+    left_in, right_in, gap_in = 0.3, 0.04, 0.5                              # gap_in: room for each block's y tick labels
+    blk_w = (W_FULL - left_in - right_in) / per_page
+    out = dict(figure=name, measure=key, layout=f"control conditions, {per_page} per page, print size", **_DRIFT_META)
+    for k, page in enumerate(pages):
+        pres = {m: _drift_pre(get, m, key, sign) for m in page}
+        nroi = max(len(pres[m][0]) for m in page); any_drift = any(pres[m][2] for m in page)
+        top_in, bot_in = 1.5, 0.45
+        H = top_in + nroi * row_h + (betw_h if any_drift else 0) + bot_in; Wf = left_in + right_in + blk_w * len(page)
+        fig = plt.figure(figsize=(Wf, H)); rows = []
+        for j, m in enumerate(page):
+            rois, pre, has_drift = pres[m]
+            x0 = (left_in + j * blk_w + gap_in) / Wf; x1 = (left_in + (j + 1) * blk_w - 0.04) / Wf
+            gs = fig.add_gridspec(nroi + (1 if any_drift else 0), 3, height_ratios=[row_h] * nroi + ([betw_h] if any_drift else []),
+                                  width_ratios=[1.3, 0.3, 0.95], wspace=0.05, hspace=0.95,
+                                  left=x0, right=x1, top=1 - top_in / H, bottom=bot_in / H)
+            mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, False, ("", ""), has_drift, any_drift,
+                                         roi_labels=(j == 0), ylabels=False, cols=(None, 0, 2), compact=True)
+            out[CTRL_SHORT.get(m, m)] = mm; rows += rr
+            fig.text((x0 + x1) / 2, 1 - 0.95 / H, CTRL_HEADER2.get(m, m), ha="center", va="bottom", fontsize=9, fontweight="bold")
+            print(f"{name} {CTRL_SHORT.get(m, m)}: " + "; ".join(f"{r} r={stats[r]['mean']:.3f} q={stats[r]['q']:.3g}" for r in rois))
+        part = f" (part {k + 1} of {len(pages)})" if len(pages) > 1 else ""
+        fig.suptitle((title or measure_label) + part, fontsize=10.5, fontweight="bold", y=1 - 0.06 / H, va="top")
+        save_fig(fig, f"{name}_part{k + 1}", dict(out, figure=f"{name}_part{k + 1}"), rows); plt.show()
+    return out
 
 def figure_control_summary(name, get, members, key, measure_label, sign=-1.0, title=None, main="SP"):
     """Print-size summary of the control analyses (16 cm wide): drift strength per region for the main analysis and
@@ -1014,7 +1051,7 @@ def run_drift_figures(prefix, get, measures, main=True, only=None, axis_labels=(
         if mtag == "pearson": continue
         mem = [m for m in members if not only or tags[m] in only]
         if not mem: continue
-        out[(gname, mtag)] = figure_control_summary(f"{prefix}_{gname}_{mtag}", get, mem, key, mlab, sign,   # print size: drift strength per region, main SP + controls
+        out[(gname, mtag)] = figure_controls_paged(f"{prefix}_{gname}_{mtag}", get, mem, key, mlab, sign,   # print size: original configuration, 3 conditions per page
                                                     title=f"{LEVEL.get(prefix, prefix)} {gtitle}: {MEASURE_TITLE.get(mtag, mlab)}")
     return out
 
