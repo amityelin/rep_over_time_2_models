@@ -302,7 +302,7 @@ def _fig_legend(fig, models, colors, labels, y=1.0):
 def _tick(v, _=None):
     """Axis tick label: full precision of the tick, no trailing zeros, real minus (0.30 -> 0.3, -0.045 -> −0.045)."""
     if abs(v) < 1e-12: return "0"
-    t = f"{v:.4f}".rstrip("0").rstrip(".") if abs(v) < 100 else f"{v:.0f}"
+    t = f"{v:.6f}".rstrip("0").rstrip(".") if abs(v) < 100 else f"{v:.0f}"   # 6 decimals: 0.00025 stays 0.00025, not 0.0003
     return t.replace("-", "−")
 TICKFMT = mpl.ticker.FuncFormatter(_tick)
 
@@ -2365,6 +2365,7 @@ def predictor_count_check(name, P, models=("SP", "SP 6 levels", "TS"),
     h, l = axs[0, 0].get_legend_handles_labels(); fig.legend(h, l, loc="lower center", ncol=3, frameon=False)
     fig.suptitle("With more predictors, the RDM rank order tends to change less, without more noise", fontsize=11, fontweight="bold")
     plt.tight_layout(rect=(0, 0.07, 1, 0.95))
+    for ax_ in axs.ravel(): ax_.yaxis.set_major_locator(MaxNLocator(4, steps=[1, 2, 5, 10]))   # round ticks (0.0005, 0.001 ...)
     label_panels(fig, [(axs[i_, j_], "ABCDEFGH"[i_ * axs.shape[1] + j_]) for i_ in range(axs.shape[0]) for j_ in range(axs.shape[1])])
     save_fig(fig, name, dict(figure=name, slope="per subject linear fit of the cells on lag; minus sign so that positive = similarity falls with lag",
                              noise="SD of the residuals around that fit", note="Roth & Merriam's 58-predictor SP model is not available here; TS has 58 predictors"), rows)
