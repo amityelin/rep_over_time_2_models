@@ -757,6 +757,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
         else:
           ax = fig.add_subplot(gs[i, cols[0]]); M = Gs.mean(0); np.fill_diagonal(M, np.nan)
           lo, hi = np.nanpercentile(M, [2, 98]); im = ax.imshow(M, cmap=_cmap_grey_diag(), vmin=lo, vmax=hi, interpolation="nearest")
+          if letters_above: ax.set_anchor("E")                               # classic landscape: matrix flush right, next to its colour bar
           ax.set_xticks([0, NSESS - 1]); ax.set_xticklabels([1, NSESS]); ax.set_yticks([0, NSESS - 1]); ax.set_yticklabels([1, NSESS])
           ax.set_xlabel(axis_labels[0] if i == len(rois) - 1 else "", labelpad=0)
           ax.set_ylabel(axis_labels[1] if (ylabels is True or (ylabels == "last" and i == len(rois) - 1)) else "", labelpad=0)
@@ -1098,18 +1099,16 @@ def figure_drift_classic_landscape(name, get, models, key, measure_label, sign=-
         nlet = 0
         for j, (m, lab) in enumerate(models):
             rois, pre, has_drift = pres[m]
-            gs = outer[0, j].subgridspec(nroi, 5, width_ratios=[1, 0.95, 1.1, 0.15, 1.0], wspace=0.05, hspace=0.85)
+            gs = outer[0, j].subgridspec(nroi, 5, width_ratios=[0.8, 1.06, 1.02, 0.25, 1.02], wspace=0.0, hspace=0.85)   # inches per block (~4.15):
+            # matrix | colour bar + its labels + lag y ticks + gap | lag | gap | permutation: the same visible gap (~0.25 in) between columns
             bspec = outer[1, j].subgridspec(1, 3, width_ratios=[0.45, 1, 0.45])[1] if has_drift else None
             n_here = 3 + (1 if has_drift else 0); lets = "ABCDEFGHIJ"[nlet:nlet + n_here]; nlet += n_here
             mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, any_drift,
                                          roi_labels=(j == 0), ylabels="last" if j == 0 else False, cols=(0, 2, 4), letters=lets, letters_above=True, fs_scale=0.85, betw_spec=bspec)
             meta[lab] = mm; rows += rr
             bb = outer[0, j].get_position(fig)
-            fig.text((bb.x0 + bb.x1) / 2, 1 - 0.06 / H, LABEL.get(m, lab), ha="center", va="top", fontsize=10.5, fontweight="bold", color=COL[model_base(m)])
+            fig.text((bb.x0 + bb.x1) / 2, 1 - 0.06 / H, LABEL.get(m, lab), ha="center", va="top", fontsize=10.5, fontweight="bold", color="#111111")
             print(f"{name} {lab}: " + "; ".join(f"{r} r={stats[r]['mean']:.3f} q={stats[r]['q']:.3g}" for r in rois))
-        if len(models) > 1:                                                  # thin separator between the models
-            xs = (outer[0, 0].get_position(fig).x1 + outer[0, 1].get_position(fig).x0) / 2
-            fig.add_artist(plt.Line2D([xs, xs], [0.02, 1 - 0.38 / H], transform=fig.transFigure, color="#c8c8c8", lw=0.8))
         fig.suptitle(title or measure_label, fontsize=11, fontweight="bold", y=1 + 0.25 / H, va="bottom")
         save_fig(fig, name, meta, rows); plt.show()
     return meta
