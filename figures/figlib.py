@@ -761,7 +761,8 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
     for r, qq in zip(rois, q): stats[r]["q"] = qq
     for r, (ax_, i_) in perm_axes.items():                                   # p only (FDR q); r and subject counts in the JSON
         if compact:
-            ax_.set_title(f"r = {stats[r]['mean']:.2f}".replace("-", "−") + "\n" + fmt_p(stats[r]["q"]), fontsize=8.5)
+            q_ = stats[r]["q"]                                                 # one line: r and FDR-corrected significance (stars)
+            ax_.set_title(f"r = {stats[r]['mean']:.2f}".replace("-", "−") + (stars(q_) if q_ < 0.05 else ", n.s."), fontsize=8.5)
         else:
             ax_.set_title(("permutation test\n" if i_ == 0 else "") + f"r = {stats[r]['mean']:.2f}, " + fmt_p(stats[r]["q"]),
                           fontsize=10 if i_ == 0 else 9.5)                       # drift strength (group mean r) and its FDR-corrected p
@@ -939,6 +940,77 @@ def figure_controls_paged(name, get, members, key, measure_label, sign=-1.0, tit
         save_fig(fig, f"{name}_part{k + 1}", dict(out, figure=f"{name}_part{k + 1}"), rows); plt.show()
     return out
 
+def _between_small(ax, vals, rois, color, marker, title):
+    """Compact drift-strength-by-region panel: subjects grey, mean ± SEM in colour, Friedman test in the title,
+    brackets (FDR-corrected Wilcoxon, only if Friedman p < 0.05). Returns the statistics."""
+    V = np.column_stack([vals[r] for r in rois]); xs = np.arange(len(rois)); ok = np.all(np.isfinite(V), 1); out = dict(n=int(ok.sum()))
+    for v in V: ax.plot(xs, v, color="#c8c8c8", lw=0.7, marker="o", ms=2, zorder=1)
+    ax.errorbar(xs, np.nanmean(V, 0), yerr=sem(V), color=color, lw=1.4, marker=marker, ms=4, capsize=0, zorder=3)
+    ax.axhline(0, color="#999999", lw=0.5, zorder=0); ax.set_xticks(xs); ax.set_xticklabels(rois); ax.set_xlim(-0.4, len(rois) - 0.6)
+    ax.yaxis.set_major_locator(MaxNLocator(3))
+    if ok.sum() >= 3 and len(rois) >= 3:
+        out["friedman_p"] = float(friedmanchisquare(*V[ok].T).pvalue)
+        pairs = [(a, b) for a in range(len(rois)) for b in range(a + 1, len(rois))]
+        pp = [float(wilcoxon(V[ok, a], V[ok, b]).pvalue) for a, b in pairs]; qq = fdr_bh(pp)
+        out["pairs"] = {f"{rois[a]} vs {rois[b]}": dict(p=p_, q=float(q_)) for (a, b), p_, q_ in zip(pairs, pp, qq)}
+        sig = sorted([((a, b), q_) for (a, b), q_ in zip(pairs, qq) if q_ < 0.05 and out["friedman_p"] < 0.05],
+                     key=lambda t: (t[0][1] - t[0][0], t[0][0]))
+        lo_, hi_ = ax.get_ylim(); span = hi_ - lo_; step = 0.17 * span; top = np.nanmax(V) + 0.08 * span
+        for k_, ((a, b), q_) in enumerate(sig):
+            yb = top + k_ * step
+            ax.plot([a, a, b, b], [yb - 0.04 * span, yb, yb, yb - 0.04 * span], color="#333333", lw=0.7, clip_on=False)
+            ax.text((a + b) / 2, yb - 0.02 * span, stars(q_), ha="center", va="bottom", fontsize=7.5)
+        ax.set_ylim(lo_, max(hi_, top + len(sig) * step))
+        title = f"{title}\nFriedman p = {_pfmt(out['friedman_p'])}"
+    ax.set_title(title, fontsize=8.5)
+    return out
+
+def figure_controls_onepage(name, get, members, key, measure_label, sign=-1.0, title=None, per_row=3, row_h=0.84):
+    """The control figure in its original configuration, on one A4 page (16 cm wide): conditions in blocks of
+    rows ROIs (measure vs lag | permutation test), per_row blocks per row of blocks; the drift-strength-by-region
+    panels of all drifting conditions sit in the free slot at the end (one small panel per condition)."""
+    mem = [m for m in members if _drift_pre(get, m, key, sign)[0]]
+    if not mem: print(f"skip {name}: no data"); return None
+    pres = {m: _drift_pre(get, m, key, sign) for m in mem}
+    nroi = max(len(pres[m][0]) for m in mem)
+    nbr = int(np.ceil((len(mem) + 1) / per_row))                           # rows of blocks (+1 slot for the between-region panels)
+    left_in, right_in, gap_in, top_in, hdr_in, lab_in = 0.3, 0.04, 0.5, 0.4, 0.72, 0.36
+    blk_w = (W_FULL - left_in - right_in) / per_row; blk_h = hdr_in + nroi * row_h + lab_in
+    H = top_in + nbr * blk_h
+    if H > PAGE_H + 0.05: print(f"   note: {name} is {H:.1f} in tall (page {PAGE_H} in)")
+    fig = plt.figure(figsize=(W_FULL, H)); rows = []
+    out = dict(figure=name, measure=key, layout="control conditions on one page, print size", **_DRIFT_META)
+    slots = [(i // per_row, i % per_row) for i in range(len(mem) + 1)]
+    def box(slot):
+        br, bc = slot; ytop = H - top_in - br * blk_h
+        return ((left_in + bc * blk_w + gap_in) / W_FULL, (left_in + (bc + 1) * blk_w - 0.04) / W_FULL,
+                (ytop - hdr_in) / H, (ytop - hdr_in - nroi * row_h) / H, ytop)
+    subj = {}
+    for (m, slot) in zip(mem, slots):
+        rois, pre, has_drift = pres[m]; x0, x1, t, b, ytop = box(slot)
+        gs = fig.add_gridspec(nroi, 3, width_ratios=[1.3, 0.3, 0.95], wspace=0.05, hspace=0.95, left=x0, right=x1, top=t, bottom=b)
+        mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, False, ("", ""), False, False,
+                                     roi_labels=(slot[1] == 0), ylabels=False, cols=(None, 0, 2), compact=True)
+        out[CTRL_SHORT.get(m, m)] = mm; rows += rr
+        if has_drift: subj[m] = {r: pre[r][0] for r in rois}
+        fig.text((x0 + x1) / 2, (ytop - 0.08) / H, CTRL_HEADER2.get(m, m), ha="center", va="top", fontsize=9, fontweight="bold")
+        print(f"{name} {CTRL_SHORT.get(m, m)}: " + "; ".join(f"{r} r={stats[r]['mean']:.3f} q={stats[r]['q']:.3g}" for r in rois))
+    # free slot: drift strength by region, one small panel per drifting condition
+    x0, x1, t, b, ytop = box(slots[len(mem)])
+    fig.text((x0 + x1) / 2 - 0.1, (ytop - 0.08) / H, "Drift strength (r)\nby region", ha="center", va="top", fontsize=9, fontweight="bold")
+    if subj:
+        gsb = fig.add_gridspec(max(len(subj), nroi), 1, hspace=1.25, left=x0 - 0.15 / W_FULL, right=x1, top=t - 0.18 / H, bottom=b)
+        for k, m in enumerate(subj):
+            ax = fig.add_subplot(gsb[k]); rois = list(subj[m])
+            out[CTRL_SHORT.get(m, m)]["between_roi"] = _between_small(ax, subj[m], rois, COL.get(m, COL["SP"]), MARK.get(m, "o"),
+                                                                       CTRL_SHORT.get(m, m))
+            if k < len(subj) - 1: ax.set_xticklabels([])
+    nodrift = [CTRL_SHORT.get(m, m) for m in mem if m not in subj]
+    if nodrift: out["between_roi_not_shown"] = f"no region drifts (FDR q >= 0.05): {', '.join(nodrift)}"
+    fig.suptitle(title or measure_label, fontsize=10.5, fontweight="bold", y=1 - 0.06 / H, va="top")
+    save_fig(fig, name, out, rows); plt.show()
+    return out
+
 def figure_control_summary(name, get, members, key, measure_label, sign=-1.0, title=None, main="SP"):
     """Print-size summary of the control analyses (16 cm wide): drift strength per region for the main analysis and
     each control. Dots, subjects; marker and bar, mean ± SEM; stars, session-order permutation test (1000 orders,
@@ -1051,7 +1123,7 @@ def run_drift_figures(prefix, get, measures, main=True, only=None, axis_labels=(
         if mtag == "pearson": continue
         mem = [m for m in members if not only or tags[m] in only]
         if not mem: continue
-        out[(gname, mtag)] = figure_controls_paged(f"{prefix}_{gname}_{mtag}", get, mem, key, mlab, sign,   # print size: original configuration, 3 conditions per page
+        out[(gname, mtag)] = figure_controls_onepage(f"{prefix}_{gname}_{mtag}", get, mem, key, mlab, sign,   # print size: original configuration, one page
                                                     title=f"{LEVEL.get(prefix, prefix)} {gtitle}: {MEASURE_TITLE.get(mtag, mlab)}")
     return out
 
