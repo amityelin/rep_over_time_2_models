@@ -104,6 +104,7 @@ SHOW_TITLES = False                                             # figure titles 
 def _drop_titles(fig):
     """Remove the figure title (suptitle, or a bold >= 11.5 pt centred text at the very top) before saving; the bounding
     box is tight, so the freed space is cropped. Block headers and smaller subtitles stay."""
+    if getattr(fig, "_keep_title", False): return                          # drift and control figures keep a title naming level and measure
     if getattr(fig, "_suptitle", None) is not None:
         fig._suptitle.remove(); fig._suptitle = None
     for t in list(fig.texts):
@@ -1113,7 +1114,8 @@ def figure_drift_classic_landscape(name, get, models, key, measure_label, sign=-
             bb = outer[0, j].get_position(fig)
             fig.text((bb.x0 + bb.x1) / 2, 1 - 0.06 / H, LABEL.get(m, lab), ha="center", va="top", fontsize=10.5, fontweight="bold", color="#111111")
             print(f"{name} {lab}: " + "; ".join(f"{r} r={stats[r]['mean']:.3f} q={stats[r]['q']:.3g}" for r in rois))
-        fig.suptitle(title or measure_label, fontsize=11, fontweight="bold", y=1 + 0.25 / H, va="bottom")
+        fig.suptitle(title or measure_label, fontsize=11.5, fontweight="bold", y=1 + 0.1 / H, va="bottom")
+        fig._keep_title = True                                       # six drift figures share one layout: the title tells them apart
         save_fig(fig, name, meta, rows); plt.show()
     return meta
 
@@ -1148,7 +1150,8 @@ def figure_controls_classic_landscape(name, get, members, key, measure_label, si
             fig.text(bb.x0 + 0.22 / W - 0.02, 1 - 0.08 / H, CTRL_HEADER2.get(m, m).replace("SP, ", ""), ha="left", va="top",
                      fontsize=9, fontweight="bold", linespacing=1.1)
             print(f"{name} {CTRL_SHORT.get(m, m)}: " + "; ".join(f"{r} r={stats[r]['mean']:.3f} q={stats[r]['q']:.3g}" for r in rois))
-        fig.suptitle(title or measure_label, fontsize=11, fontweight="bold", y=1 + 0.25 / H, va="bottom")
+        fig.suptitle(title or measure_label, fontsize=11.5, fontweight="bold", y=1 + 0.1 / H, va="bottom")
+        fig._keep_title = True                                       # six drift figures share one layout: the title tells them apart
         save_fig(fig, name, out, rows); plt.show()
     return out
 
