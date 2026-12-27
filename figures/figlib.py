@@ -1717,7 +1717,7 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_exam
                 axS.text(2.8, yc - 0.7, "images", ha="center", va="top", fontsize=7.5, color="#555555")              # columns
                 _arrow(axS, (3.95, yc), (4.2, yc))
                 ai = axS.inset_axes([4.65, y_, SZ, SZ], transform=axS.transData); ai.set_box_aspect(1)
-                ai.imshow(M_, cmap=_cmap_grey_diag("viridis_r"), vmin=vlo, vmax=vhi, interpolation="nearest")
+                ai.imshow(M_, cmap=_cmap_grey_diag("Greys"), vmin=vlo, vmax=vhi, interpolation="nearest")   # grey: colour is kept for the session x session results
                 ai.set_xticks([]); ai.set_yticks([])
                 for sp_ in ai.spines.values(): sp_.set_edgecolor("#555555"); sp_.set_linewidth(0.7)
                 if q == 0:                                                   # how one RDM cell is made: two image columns -> 1 - r
