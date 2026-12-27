@@ -1706,8 +1706,7 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_exam
             B = rdm_example; ex = B["ex"]; n_ = len(ex); j = B["j"]
             subs = [B["rdm0"][np.ix_(ex, ex)].copy(), B["rdmj"][np.ix_(ex, ex)].copy()]
             for M_ in subs: np.fill_diagonal(M_, np.nan)
-            allv = np.concatenate([M_[np.isfinite(M_)] for M_ in subs])
-            vlo, vhi = np.percentile(allv, [5, 95])                         # contrast: a few large dissimilarities otherwise wash the greys out
+            vlo = np.nanmin([np.nanmin(M_) for M_ in subs]); vhi = np.nanmax([np.nanmax(M_) for M_ in subs])
             SZ = 3.2                                                         # RDM size (data units): thumbnails scale with it
             axS.text(2.8, 7.0, "predicted\nresponses", ha="center", va="center", fontsize=8.5, linespacing=1.05)
             axS.text(6.25, 7.35, f"RDM (1 − r)\nimages × images", ha="center", va="center", fontsize=8.5, linespacing=1.05)
