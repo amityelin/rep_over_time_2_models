@@ -774,7 +774,8 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
         ax.plot(x, mu, color=mcol, lw=1.8, zorder=3)
         _lag_axes(ax); ax.yaxis.set_major_formatter(TICKFMT); ax.set_xlabel("session lag" if i == len(rois) - 1 else "", labelpad=0)
         if compact: ax.yaxis.set_major_locator(MaxNLocator(3)); ax.set_xticks([1, 15, 29])
-        if i == 0: ax.set_title(f"{measure_label} vs lag" if compact else f"{measure_label}\nvs session lag", fontsize=9 if compact else None)
+        if i == 0 and not (compact and cols[0] is not None):               # side-by-side layout: no lag title (it ran into the r title; the axis says lag)
+            ax.set_title(f"{measure_label} vs lag" if compact else f"{measure_label}\nvs session lag", fontsize=9 if compact else None)
         if cols[0] is None and roi_labels:
             ax.text(-0.9 if compact else -0.62, 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11, fontweight="bold")
         rows += [dict(model=model, roi=roi, lag=int(l), mean=m_, sem=s_) for l, m_, s_ in zip(x, mu, se)]
@@ -1023,6 +1024,7 @@ def figure_controls_columns(name, get, members, key, measure_label, sign=-1.0, t
             if has_drift:
                 out[CTRL_SHORT.get(m, m)]["between_roi"] = _between_small(axb, {r: pre[r][0] for r in rois}, rois, mcol, MARK.get(m, "o"), "")
                 axb.tick_params(axis="x", labelsize=7, pad=1); axb.set_xlim(-0.5, len(rois) - 0.5)
+                plt.setp(axb.get_xticklabels(), rotation=45, ha="right", rotation_mode="anchor")   # narrow column: V3 and hV4 collided
                 if j == 0 or not any(pres[mm_][2] for mm_ in mem[:j]): axb.set_ylabel("drift strength (r)", labelpad=1)
             else:
                 axb.axis("off"); axb.text(0.5, 0.55, "no region drifts:\nnot compared", ha="center", va="center", fontsize=8, color="#555555", transform=axb.transAxes)
