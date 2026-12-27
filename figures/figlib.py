@@ -318,8 +318,21 @@ def _curve(ax, Gs, color, label):
     ax.plot(x, mu, color=color, label=label)
     return mu, se
 
+PANEL_FS = 12                                                   # panel letters (A, B, ...): bold, 12 pt
+
 def _panel_label(ax, s):
-    ax.text(-0.16, 1.06, s, transform=ax.transAxes, fontsize=10, fontweight="bold", va="bottom")
+    label_panels(ax.figure, [(ax, s)])
+
+def label_panels(fig, pairs, pad_pt=3, align=False):
+    """Bold panel letters (A, B, ...): each just left of the panel's full extent (tick labels, axis label, title and
+    texts included), top-aligned with that extent. Call once the layout is final (after titles, before saving)."""
+    fig.canvas.draw(); r = fig.canvas.get_renderer(); inv = fig.transFigure.inverted(); pad = pad_pt * fig.dpi / 72
+    pairs = [(ax, s) for ax, s in pairs if ax is not None and s]
+    tbs = [ax.get_tightbbox(r) for ax, _ in pairs]
+    ytop = max((tb.y1 for tb in tbs), default=0)                             # align=True: one height for a row of panels
+    for (ax, s), tb in zip(pairs, tbs):
+        x, y = inv.transform((tb.x0 - pad, ytop if align else tb.y1))
+        fig.text(x, y, s, ha="right", va="top", fontsize=PANEL_FS, fontweight="bold", color="#111111")
 
 def fmt_p(p, n_perm=1000):
     """'p ≤ 0.001' at the permutation floor 1/(N+1), otherwise 'p = x'."""
@@ -380,6 +393,7 @@ def figure1(W):
                 higher_order_gain=dict(definition="100 x (TS 58 - TS 49 lower-order only) / TS 49, same voxels and pRFs",
                                        test="Wilcoxon vs 0 per ROI, FDR-BH; Page trend V1 < V2 < V3 < hV4", q=dict(zip(ROIS, qg)), page_p=page_g,
                                        mean=dict(zip(ROIS, np.nanmean(C, 0)))))
+    label_panels(fig, [(ax, "A"), (axg, "B")], align=True)
     save_fig(fig, "wholedata_fit_SP_TS_and_higher_order_gain", meta, rows); plt.show()
     print("TS vs SP, FDR q per ROI:", {r: round(float(v), 4) for r, v in zip(ROIS, q)})
 
@@ -705,10 +719,11 @@ def _drift_pre(get, model, key, sign):
     return rois, pre, bool(rois) and bool(np.any(fdr_bh(p_pre) < 0.05))
 
 def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, show_between_row,
-                 roi_labels=True, ylabels=True, cols=(0, 1, 2), compact=False):
+                 roi_labels=True, ylabels=True, cols=(0, 1, 2), compact=False, letters=None):
     """Draw one model's per-ROI rows (matrix | measure vs lag | permutation test) into gs, plus the between-ROI row
     (only if this model drifts in some ROI; comparing drift across regions is meaningless otherwise, cf. Roth & Merriam Fig. 1F)."""
     rows, stats, subj_r, subj_rel, perm_axes = [], {}, {}, {}, {}
+    top_ax = {}                                                              # first-row panels of each column type (panel letters)
     mcol = COL[model_base(model)]                                            # model colour on the data marks
     for i, roi in enumerate(rois):
         Gs = np.asarray(get(model, key, roi), float); nsub = len(Gs)
@@ -732,9 +747,10 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
           cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04); cb.set_ticks([lo, hi])
           cb.ax.set_yticklabels(_short2(lo, hi)); cb.ax.tick_params(labelsize=8, length=2); cb.outline.set_linewidth(0.4)
           if roi_labels: ax.text(-0.85 if ylabels == "last" else -0.62, 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11, fontweight="bold")
-          if i == 0: ax.set_title(f"mean {measure_label}")
+          if i == 0: ax.set_title(f"mean {measure_label}"); top_ax["mat"] = ax
         # (b) measure vs lag
         ax = fig.add_subplot(gs[i, cols[1]]); C = np.array([lag_curve(G) for G in Gs]); x = np.arange(1, NSESS)
+        if i == 0: top_ax["lag"] = ax
         for c in C: ax.plot(x, c, color="#b5b5b5", lw=0.7, zorder=1)
         mu, se = C.mean(0), sem(C)
         ax.fill_between(x, mu - se, mu + se, color=mcol, alpha=0.25, lw=0, zorder=2)
@@ -747,6 +763,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
         rows += [dict(model=model, roi=roi, lag=int(l), mean=m_, sem=s_) for l, m_, s_ in zip(x, mu, se)]
         # (c) permutation test
         ax = fig.add_subplot(gs[i, cols[2]])
+        if i == 0: top_ax["perm"] = ax
         ax.hist(g_null, bins=30, color="#c8c8c8", edgecolor="none")
         ax.axvline(g_obs, color=mcol, lw=2)
         ax.axvline(0, color="#999999", lw=0.5, zorder=0)
@@ -805,7 +822,8 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
         betw = dict(note="no ROI shows significant drift (FDR q >= 0.05 in all): between-ROI comparison not shown")
     else:   # figure: drift strength by region only; relative slope (positive measures) is tested and reported in the text / JSON
         sub = gs[len(rois), :].subgridspec(1, 3, width_ratios=[0.5, 1, 0.5] if cols[0] is not None else [0.1, 1, 0.1])
-        betw = dict(drift_r=_between(fig.add_subplot(sub[1]), subj_r, "drift strength (r)", "Drift strength by region"))
+        top_ax["betw"] = fig.add_subplot(sub[1])
+        betw = dict(drift_r=_between(top_ax["betw"], subj_r, "drift strength (r)", "Drift strength by region"))
         if allow_rel_slope:
             betw["rel_slope_pct_per_session"] = _between(None, {r: 100 * v for r, v in subj_rel.items()}, None, None)
             rs = betw["rel_slope_pct_per_session"]
@@ -815,6 +833,10 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
     for r in rois:
         rows += [dict(model=model, roi=r, subject=SUBJECTS[si] if si < len(SUBJECTS) else si, drift_r=float(v),
                       rel_slope=float(subj_rel[r][si]) if allow_rel_slope else np.nan) for si, v in enumerate(subj_r[r])]
+    if letters:                                                              # one letter per column type, in order: matrix, lag, permutation, between
+        pl = list(zip([top_ax[k] for k in ("mat", "lag", "perm", "betw") if k in top_ax], letters))
+        label_panels(fig, [p for p in pl if p[0] is not top_ax.get("betw")], align=True)
+        label_panels(fig, [p for p in pl if p[0] is top_ax.get("betw")])
     meta = dict(per_roi={r: dict(mean=float(stats[r]["mean"]), p=float(stats[r]["p"]), q=float(stats[r]["q"]), n_sig_subjects=stats[r]["n_sig"],
                                  n=stats[r]["nsub"]) for r in rois}, between_roi=betw)
     return meta, rows, stats
@@ -887,9 +909,11 @@ def figure_drift_per_roi_stacked(name, get, models, key, measure_label, sign=-1.
     models = [(m, l) for m, l in models if pres[m][0]]
     if not models: print(f"skip {name}: no data"); return None
     meta_all = dict(figure=name, measure=key, models=[l for _, l in models], layout="stacked, print size, one part per model")
+    nlet = 0                                                                 # panel letters continue from part 1 to part 2
     for k, (m, lab) in enumerate(models):
         rois, pre, has_drift = pres[m]
         top_h, bot_h = 1.05, 0.5
+        n_here = 3 + (1 if has_drift else 0); lets = "ABCDEFGHIJKL"[nlet:nlet + n_here]; nlet += n_here
         H = top_h + len(rois) * row_h + (betw_h if has_drift else 0.0) + bot_h
         if H > PAGE_H: print(f"   note: {name} part {k + 1} is {H:.1f} in tall (page {PAGE_H} in)")
         fig = plt.figure(figsize=(W_FULL, H))
@@ -897,8 +921,9 @@ def figure_drift_per_roi_stacked(name, get, models, key, measure_label, sign=-1.
                               height_ratios=[row_h] * len(rois) + ([betw_h] if has_drift else []),
                               width_ratios=[1, 0.95, 1.45, 0.2, 1.2], wspace=0.05, hspace=1.0,
                               left=0.17, right=0.985, top=1 - top_h / H, bottom=bot_h / H)
+        fig.suptitle(title or measure_label, fontsize=11, fontweight="bold", y=1 - 0.08 / H, va="top")
         mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, has_drift,
-                                     ylabels="last", cols=(0, 2, 4))
+                                     ylabels="last", cols=(0, 2, 4), letters=lets)
         part = f"Part {k + 1} of {len(models)}: " if len(models) > 1 else ""
         fig.suptitle(title or measure_label, fontsize=11, fontweight="bold", y=1 - 0.08 / H, va="top")
         fig.text(0.5, 1 - 0.42 / H, part + LABEL.get(m, lab), ha="center", va="top", fontsize=10, fontweight="bold", color=COL[model_base(m)])
@@ -985,26 +1010,29 @@ def figure_controls_onepage(name, get, members, key, measure_label, sign=-1.0, t
         br, bc = slot; ytop = H - top_in - br * blk_h
         return ((left_in + bc * blk_w + gap_in) / W_FULL, (left_in + (bc + 1) * blk_w - 0.04) / W_FULL,
                 (ytop - hdr_in) / H, (ytop - hdr_in - nroi * row_h) / H, ytop)
-    subj = {}
-    for (m, slot) in zip(mem, slots):
+    subj = {}; LET = "ABCDEFGHIJ"
+    for bi, (m, slot) in enumerate(zip(mem, slots)):
         rois, pre, has_drift = pres[m]; x0, x1, t, b, ytop = box(slot)
         gs = fig.add_gridspec(nroi, 3, width_ratios=[1.3, 0.3, 0.95], wspace=0.05, hspace=0.95, left=x0, right=x1, top=t, bottom=b)
         mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, False, ("", ""), False, False,
                                      roi_labels=(slot[1] == 0), ylabels=False, cols=(None, 0, 2), compact=True)
         out[CTRL_SHORT.get(m, m)] = mm; rows += rr
         if has_drift: subj[m] = {r: pre[r][0] for r in rois}
-        fig.text((x0 + x1) / 2, (ytop - 0.08) / H, CTRL_HEADER2.get(m, m), ha="center", va="top", fontsize=9, fontweight="bold")
+        fig.text((left_in + slot[1] * blk_w + 0.24) / W_FULL, (ytop - 0.06) / H, CTRL_HEADER2.get(m, m), ha="left", va="top", fontsize=9, fontweight="bold")   # header right of the letter
+        fig.text((left_in + slot[1] * blk_w) / W_FULL, (ytop - 0.04) / H, LET[bi], ha="left", va="top", fontsize=PANEL_FS, fontweight="bold")   # one letter per condition
         print(f"{name} {CTRL_SHORT.get(m, m)}: " + "; ".join(f"{r} r={stats[r]['mean']:.3f} q={stats[r]['q']:.3g}" for r in rois))
     # free slot: drift strength by region, one small panel per drifting condition
     x0, x1, t, b, ytop = box(slots[len(mem)])
-    fig.text((x0 + x1) / 2 - 0.1, (ytop - 0.08) / H, "Drift strength (r)\nby region", ha="center", va="top", fontsize=9, fontweight="bold")
+    fig.text((left_in + slots[len(mem)][1] * blk_w + 0.24) / W_FULL, (ytop - 0.06) / H, "Drift strength (r)\nby region", ha="left", va="top", fontsize=9, fontweight="bold")
     if subj:
         gsb = fig.add_gridspec(max(len(subj), nroi), 1, hspace=1.25, left=x0 - 0.15 / W_FULL, right=x1, top=t - 0.18 / H, bottom=b)
         for k, m in enumerate(subj):
             ax = fig.add_subplot(gsb[k]); rois = list(subj[m])
+            if k == 0: ax_first = ax
             out[CTRL_SHORT.get(m, m)]["between_roi"] = _between_small(ax, subj[m], rois, COL.get(m, COL["SP"]), MARK.get(m, "o"),
                                                                        CTRL_SHORT.get(m, m))
             if k < len(subj) - 1: ax.set_xticklabels([])
+        fig.text((left_in + slots[len(mem)][1] * blk_w) / W_FULL, (ytop - 0.04) / H, LET[len(mem)], ha="left", va="top", fontsize=PANEL_FS, fontweight="bold")
     nodrift = [CTRL_SHORT.get(m, m) for m in mem if m not in subj]
     if nodrift: out["between_roi_not_shown"] = f"no region drifts (FDR q >= 0.05): {', '.join(nodrift)}"
     fig.suptitle(title or measure_label, fontsize=10.5, fontweight="bold", y=1 - 0.06 / H, va="top")
@@ -1180,6 +1208,7 @@ def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
     fig.suptitle("Model fit across the experiment", y=1.03, fontsize=12, fontweight="bold")
     meta = dict(figure=name, test="per subject r(value, session number), mean over subjects; two-sided session-order permutation test (1000); marks = FDR-BH q across the 4 ROIs per row and model",
                 stats=stats_, note="Roth & Merriam (2023) Fig. 1E: no trend in adjacent-session performance = stable measurement quality")
+    label_panels(fig, [(axs[i_, 0], "ABCDEFG"[i_]) for i_ in range(len(ROWS_))])   # one letter per row
     save_fig(fig, name, meta, rows); plt.show()
     return stats_
 
@@ -1307,6 +1336,7 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_exam
     for r, (title, (m, key, get), cl, names, foot) in enumerate(rows):
         ytop = 8.2 if (r == 2 and tall) else 7.0                             # RDM row with real RDMs: more room for larger matrices
         axS = fig.add_subplot(gs[r, 0]); axS.set_xlim(0, 10); axS.set_ylim(-0.6, ytop); axS.axis("off")
+        sch_ax = (sch_ax if r else []) + [axS]                               # panel letters: one per row
         axS.text(0, ytop, title, ha="left", va="top", fontsize=10.5, fontweight="bold")
         axS.text(0.1, -0.6, foot, ha="left", va="bottom", fontsize=7.5, color="#555555", linespacing=1.1)
         axM = fig.add_subplot(gs[r, 1])
@@ -1382,6 +1412,7 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_exam
             _arrow(axS, (6.45, 4.6), (6.45, 1.4), rad=-0.45, both=True); axS.text(7.15, 3.0, "Spearman\nρ", ha="left", va="center", fontsize=9, fontweight="bold", linespacing=1.05)
             _arrow(axS, (9.25, 3.0), (9.95, 3.0))
         axS.set_aspect("auto"); axS.set_xlim(0, 10); axS.set_ylim(-0.6, ytop)
+    label_panels(fig, [(a_, "ABC"[k_]) for k_, a_ in enumerate(sch_ax)])
     save_fig(fig, name, meta, []); plt.show()
     return meta
 
@@ -1522,6 +1553,7 @@ def quality_summary(name, res, models=("SP", "TS"), bad=BAD_SESSIONS):
     plt.tight_layout(rect=(0, 0.1, 1, 0.97), w_pad=0.3)
     meta = dict(figure=name, summary="per subject mean over V1-hV4 of drift r; mean +/- SEM over subjects",
                 versions="main analysis; partial correlation with lag controlling for q_i + q_j; without sessions 20-25")
+    label_panels(fig, [(a_, "AB"[k_]) for k_, a_ in enumerate(np.atleast_1d(axs))], align=True)
     save_fig(fig, name, meta, rows); plt.show()
     return meta
 
@@ -1565,6 +1597,7 @@ def scale_checks(name, E, SV, models=("SP", "TS")):
             stats_[(m, roi)] = dict(trend_r=float(np.mean(tr)), trend_p=float(ptr), quality_r=float(np.mean(qr)) if qr else np.nan,
                                     rmse_raw=raw, rmse_scale_free=sc)
         ax.axhline(1, color="#999999", lw=0.5, zorder=0); ax.set_title(roi); ax.set_xticks([1, 15, NSESS]); ax.yaxis.set_major_formatter(TICKFMT)
+        if j == 0: ax_top0 = ax
         ax.set_xlabel("session", labelpad=0)
         if j == 0: ax.set_ylabel("mean distance\n(relative to mean)")
     for m in models:                                                         # FDR across ROIs, per model and version
@@ -1596,6 +1629,7 @@ def scale_checks(name, E, SV, models=("SP", "TS")):
     fig.suptitle("Euclidean RMSE drift is mostly a change in the size of the distances", fontsize=11, fontweight="bold")
     meta = dict(figure=name, trend="per subject r(mean distance, session number), group mean, two-sided session-order permutation test",
                 quality="per subject r(mean distance, within-session R2)", drift="session-order permutation test as in the main analysis (sign: increase = drift); * FDR q < 0.05 across ROIs")
+    label_panels(fig, [(ax_top0, "A"), (ax, "B")])                       # A: top row (mean distance), B: drift strength
     save_fig(fig, name, meta, rows); plt.show()
     return stats_
 
@@ -1996,6 +2030,7 @@ def predictor_count_check(name, P, models=("SP", "SP 6 levels", "TS"),
     h, l = axs[0, 0].get_legend_handles_labels(); fig.legend(h, l, loc="lower center", ncol=3, frameon=False)
     fig.suptitle("With more predictors, the RDM rank order tends to change less, without more noise", fontsize=11, fontweight="bold")
     plt.tight_layout(rect=(0, 0.07, 1, 0.95))
+    label_panels(fig, [(axs[i_, j_], "ABCDEFGH"[i_ * axs.shape[1] + j_]) for i_ in range(axs.shape[0]) for j_ in range(axs.shape[1])])
     save_fig(fig, name, dict(figure=name, slope="per subject linear fit of the cells on lag; minus sign so that positive = similarity falls with lag",
                              noise="SD of the residuals around that fit", note="Roth & Merriam's 58-predictor SP model is not available here; TS has 58 predictors"), rows)
     plt.show()
