@@ -1726,8 +1726,6 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_exam
                     from matplotlib.patches import Rectangle as _R
                     ai.add_patch(_R((kb - 0.5, ka - 0.5), 1, 1, fill=False, ec="#111111", lw=1.6, zorder=5))
                     axS.text(2.8, yc + 0.72, "images a, b", ha="center", va="bottom", fontsize=7.5, color="#333333")
-                    axS.text(2.55, yc - 1.1, "boxed cell (a, b) =\n1 − r of columns a, b\nacross voxels", ha="center", va="top",
-                             fontsize=7, color="#333333", linespacing=1.05)
                 if B.get("thumbs"):
                     for k_, th in enumerate(B["thumbs"]):
                         for pos in ([k_ / n_, 1.02, 1 / n_, 1 / n_], [-1.02 / n_ - 0.02, 1 - (k_ + 1) / n_, 1 / n_, 1 / n_]):
