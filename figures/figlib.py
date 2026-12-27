@@ -1719,6 +1719,15 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_exam
                 ai.imshow(M_, cmap=_cmap_grey_diag("viridis_r"), vmin=vlo, vmax=vhi, interpolation="nearest")
                 ai.set_xticks([]); ai.set_yticks([])
                 for sp_ in ai.spines.values(): sp_.set_edgecolor("#555555"); sp_.set_linewidth(0.7)
+                if q == 0:                                                   # how one RDM cell is made: two image columns -> 1 - r
+                    ka, kb, cw_ = 1, 4, 2.2 / n_
+                    for k_, c_ in ((ka, "#E69F00"), (kb, "#CC79A7")):
+                        axS.add_patch(Rectangle((1.7 + k_ * cw_, yc - 0.6), cw_, 1.2, fill=False, ec=c_, lw=1.6, zorder=4))
+                    from matplotlib.patches import Rectangle as _R
+                    ai.add_patch(_R((kb - 0.5, ka - 0.5), 1, 1, fill=False, ec="#111111", lw=1.6, zorder=5))
+                    axS.text(2.8, yc + 0.72, "images a, b", ha="center", va="bottom", fontsize=7.5, color="#333333")
+                    axS.text(2.55, yc - 1.1, "boxed cell (a, b) =\n1 − r of columns a, b\nacross voxels", ha="center", va="top",
+                             fontsize=7, color="#333333", linespacing=1.05)
                 if B.get("thumbs"):
                     for k_, th in enumerate(B["thumbs"]):
                         for pos in ([k_ / n_, 1.02, 1 / n_, 1 / n_], [-1.02 / n_ - 0.02, 1 - (k_ + 1) / n_, 1 / n_, 1 / n_]):
