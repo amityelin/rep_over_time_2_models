@@ -1732,8 +1732,8 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_exam
                     for k_, th in enumerate(B["thumbs"]):
                         for pos in ([k_ / n_, 1.02, 1 / n_, 1 / n_], [-1.02 / n_ - 0.02, 1 - (k_ + 1) / n_, 1 / n_, 1 / n_]):
                             a_ = ai.inset_axes(pos); a_.imshow(th, cmap="gray", interpolation="bilinear"); a_.axis("off")
-            _arrow(axS, (7.75, 4.6), (7.75, 1.6), rad=-0.45, both=True)
-            axS.text(8.35, 3.1, f"Spearman\nρ = {B['rho']:.2f}", ha="left", va="center", fontsize=9, fontweight="bold", linespacing=1.05)
+            _arrow(axS, (7.75, 4.6), (7.75, 1.6), rad=-0.3, both=True)
+            axS.text(8.55, 3.1, f"Spearman\nρ = {B['rho']:.2f}", ha="left", va="center", fontsize=8.5, fontweight="bold", linespacing=1.05)   # clear of the arrow
             _arrow(axS, (9.0, 1.9), (9.98, 1.9))
         else:           # drawn: per session: voxels x images -> RDM; RDMs of two sessions compared with Spearman rho
             for y_, l_ in zip([4.1, 2.5, 0.9], ["session 1", "session 2", "session 30"]):
