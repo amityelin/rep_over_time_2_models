@@ -1114,6 +1114,41 @@ def figure_drift_classic_landscape(name, get, models, key, measure_label, sign=-
         save_fig(fig, name, meta, rows); plt.show()
     return meta
 
+def figure_controls_classic_landscape(name, get, members, key, measure_label, sign=-1.0, title=None):
+    """The original control layout (one block per condition: rows ROIs = measure vs lag | permutation test, then drift
+    strength by region underneath), at print size for one landscape page (24.7 x 16 cm). To fit: text 7.5-8.5 pt and the
+    permutation result as 'r = 0.25***' (stars: FDR-corrected p; exact p in the JSON)."""
+    mem = [m for m in members if _drift_pre(get, m, key, sign)[0]]
+    if not mem: print(f"skip {name}: no data"); return None
+    pres = {m: _drift_pre(get, m, key, sign) for m in mem}
+    nroi = max(len(pres[m][0]) for m in mem); any_drift = any(pres[m][2] for m in mem)
+    W, H = W_LAND, H_LAND; top_in, bot_in = 0.85, 0.32
+    out = dict(figure=name, measure=key, layout="original control layout, landscape page, print size", **_DRIFT_META); rows = []
+    rc = {"font.size": 8, "axes.titlesize": 8.5, "axes.labelsize": 8, "xtick.labelsize": 7.5, "ytick.labelsize": 7.5}
+    with mpl.rc_context(rc):
+        fig = plt.figure(figsize=(W, H))
+        outer = fig.add_gridspec(2 if any_drift else 1, len(mem), height_ratios=[nroi, 1.25] if any_drift else [1], hspace=0.42,
+                                 wspace=0.42, left=0.06, right=0.995, top=1 - top_in / H, bottom=bot_in / H)
+        for j, m in enumerate(mem):
+            rois, pre, has_drift = pres[m]
+            gs = outer[0, j].subgridspec(nroi, 3, width_ratios=[1.2, 0.15, 1.0], wspace=0.05, hspace=0.85)
+            bspec = outer[1, j].subgridspec(1, 3, width_ratios=[0.12, 1, 0.12])[1] if has_drift else None
+            mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, False, axis_labels=("", ""), has_drift=has_drift,
+                                         show_between_row=has_drift, roi_labels=(j == 0), ylabels=False, cols=(None, 0, 2),
+                                         compact=True, fs_scale=0.85, betw_spec=bspec, lag_title=False)
+            out[CTRL_SHORT.get(m, m)] = mm; rows += rr
+            if any_drift and not has_drift:
+                axn = fig.add_subplot(outer[1, j]); axn.axis("off")
+                axn.text(0.5, 0.5, "no region drifts:\nnot compared", ha="center", va="center", fontsize=8, color="#555555", transform=axn.transAxes)
+            bb = outer[0, j].get_position(fig)
+            fig.text(bb.x0 - 0.02, 1 - 0.06 / H, "ABCDEFGH"[j], ha="left", va="top", fontsize=PANEL_FS, fontweight="bold")
+            fig.text(bb.x0 + 0.22 / W - 0.02, 1 - 0.08 / H, CTRL_HEADER2.get(m, m).replace("SP, ", ""), ha="left", va="top",
+                     fontsize=9, fontweight="bold", linespacing=1.1)
+            print(f"{name} {CTRL_SHORT.get(m, m)}: " + "; ".join(f"{r} r={stats[r]['mean']:.3f} q={stats[r]['q']:.3g}" for r in rois))
+        fig.suptitle(title or measure_label, fontsize=11, fontweight="bold", y=1 + 0.25 / H, va="bottom")
+        save_fig(fig, name, out, rows); plt.show()
+    return out
+
 def figure_controls_landscape(name, get, members, key, measure_label, sign=-1.0, title=None, row_h=0.95, betw_h=1.2):
     """Control figure for a landscape page (24.7 x 16 cm): one column per condition (measure vs lag | permutation
     test), rows ROIs, last row drift strength by region (conditions that drift)."""
@@ -1434,7 +1469,7 @@ def run_drift_figures(prefix, get, measures, main=True, only=None, axis_labels=(
         if mtag == "pearson": continue
         mem = [m for m in members if not only or tags[m] in only]
         if not mem: continue
-        out[(gname, mtag)] = figure_controls_overview(f"{prefix}_{gname}_{mtag}", get, mem, key, mlab, sign,   # two panels: curve shapes, drift strength
+        out[(gname, mtag)] = figure_controls_classic_landscape(f"{prefix}_{gname}_{mtag}", get, mem, key, mlab, sign,   # original layout, landscape page
                                                     title=f"{LEVEL.get(prefix, prefix)} {gtitle}: {MEASURE_TITLE.get(mtag, mlab)}")
     return out
 
