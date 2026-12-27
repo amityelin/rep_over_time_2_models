@@ -29,7 +29,9 @@ def set_run_font(r, size=12, bold=None, italic=None, he=False):
     szcs = rpr.find(qn('w:szCs'))
     if szcs is None: szcs = el('w:szCs'); rpr.append(szcs)
     szcs.set(qn('w:val'), str(int(size * 2)))
-    if bold is not None: r.bold = bold
+    if bold is not None:
+        r.bold = bold
+        if bold and rpr.find(qn('w:bCs')) is None: rpr.append(el('w:bCs'))
     if italic is not None: r.italic = italic
     if he and rpr.find(qn('w:rtl')) is None: rpr.append(el('w:rtl'))
 
@@ -57,6 +59,16 @@ def place(p, where):  # move paragraph element before `where` (an element) or ap
     else:
         where.addprevious(p._p)
     return p
+
+def logo_p():
+    p = d.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.add_run().add_picture('logo.png', width=Cm(4.2)); fmt_par(p, 1.0, before=36, after=0); return p
+
+def place_line(city, year, he=False):
+    p = newp(align=WD_ALIGN_PARAGRAPH.LEFT, before=110, after=0, he=he)
+    ppr = p._p.get_or_add_pPr(); tabs = el('w:tabs')
+    tabs.append(el('w:tab', **{'w:val': 'right', 'w:pos': str(int(TEXT_W / 635))})); ppr.append(tabs)
+    r = p.add_run(city + '\t' + year); set_run_font(r, 12, he=he); return p
 
 def page_break_p():
     p = d.add_paragraph(); p.add_run().add_break(WD_BREAK.PAGE); fmt_par(p, 1.0, after=0); return p
@@ -160,11 +172,12 @@ def pg(n, key, prefix_dots=True):
     return str(pages.get(key, '00'))
 
 # English title page
-front(newp("BAR-ILAN UNIVERSITY", 14, True, before=0, after=90))
-front(newp(C.TITLE_EN, 20, True, after=60))
-front(newp(C.NAME_EN, 14, after=110))
-front(newp("Submitted in partial fulfillment of the requirements for the Master's Degree in " + C.UNIT_EN + ", Bar-Ilan University", 12, after=80))
-front(newp(C.PLACE_EN, 12, after=0))
+front(logo_p())
+front(newp("BAR-ILAN UNIVERSITY", 14, True, before=12, after=60))
+front(newp(C.TITLE_EN, 18, True, after=50))
+front(newp(C.NAME_EN, 16, after=60))
+front(newp("Submitted in partial fulfillment of the requirements for the Master's Degree in " + C.UNIT_EN + ", Bar-Ilan University", 14, after=0))
+front(place_line("Ramat Gan", C.YEAR_EN, he=False))
 front(page_break_p())
 # supervisor page
 front(newp("This work was carried out under the supervision of", 12, before=200, after=6))
@@ -221,11 +234,12 @@ back(newp("עבודה זו נעשתה בהדרכתו של " + C.SUP_HE, 13, befo
 back(newp("מהיחידה ללימודים בין-תחומיים, המרכז הרב-תחומי לחקר המוח ע\"ש לסלי וסוזן גונדה (גולדשמיד)", 12, after=6, he=True))
 back(newp("של אוניברסיטת בר-אילן", 12, after=0, he=True))
 back(page_break_p())
-back(newp("אוניברסיטת בר-אילן", 14, True, after=90, he=True))
-back(newp(C.TITLE_HE, 20, True, after=60, he=True))
-back(newp(C.NAME_HE, 14, after=110, he=True))
-back(newp("עבודה זו מוגשת כחלק מהדרישות לשם קבלת תואר מוסמך " + C.UNIT_HE + " של אוניברסיטת בר-אילן", 12, after=80, he=True))
-back(newp(C.PLACE_HE, 12, after=0, he=True))
+back(logo_p())
+back(newp("אוניברסיטת בר-אילן", 14, True, before=12, after=60, he=True))
+back(newp(C.TITLE_HE, 18, True, after=50, he=True))
+back(newp(C.NAME_HE, 16, after=60, he=True))
+back(newp("עבודה זו מוגשת כחלק מהדרישות לשם קבלת תואר מוסמך " + C.UNIT_HE + " של אוניברסיטת בר-אילן", 14, after=0, he=True))
+back(place_line("רמת גן", C.YEAR_HE, he=True))
 
 # ---------------- 5. sections: page numbering ----------------
 secs = d.sections

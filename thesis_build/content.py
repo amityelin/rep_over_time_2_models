@@ -5,7 +5,7 @@ UNIT_EN = ("the Interdisciplinary Studies Unit, The Leslie and Susan Gonda (Gold
            "Multidisciplinary Brain Research Center")
 UNIT_HE = "ביחידה ללימודים בין-תחומיים, המרכז הרב-תחומי לחקר המוח ע\"ש לסלי וסוזן גונדה (גולדשמיד)"
 SUP_EN, SUP_HE = "Dr. Zvi N. Roth", "ד\"ר צבי רוט"
-PLACE_EN, PLACE_HE = "Ramat Gan 2026", "רמת גן תשפ\"ז"
+YEAR_EN, YEAR_HE = "2026", "תשפ\"ז"
 
 ABSTRACT_EN = [
 "Neural responses to the same stimulus change over days to months, a phenomenon known as representational drift. In human primary visual cortex (V1), drift has been shown with an encoding model of low-level image features (Roth and Merriam, 2023), but it is not known whether it extends to higher visual areas, at which levels of description it appears, and whether it depends on the features used to model the responses. Here, we used 7T fMRI data from the Natural Scenes Dataset, in which eight participants viewed thousands of natural images over about a year, to measure drift across 30 sessions in V1, V2, V3 and hV4. For each session, we fitted two encoding models: a steerable-pyramid model of local orientation and spatial-frequency energy (18 predictors), and a texture-statistics model that adds higher-order image statistics (58 predictors). We then measured how the models of different sessions generalize as a function of the time between them, at three levels: single voxels, population responses and representational geometry.",
