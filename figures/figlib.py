@@ -1187,7 +1187,7 @@ def figure_adjacent_sessions(name, SV, models=("SP", "TS")):
     ROWS_ = [("val_r2", _adjacent, "cvR², adjacent sessions", "session"),
              ("val_cc", _adjacent, "r, adjacent sessions", "session"),
              ("val_r2", np.diag, "R², within session", "session")]     # within-session r dropped: same pattern as adjacent-session r
-    fig, axs = plt.subplots(len(ROWS_), len(ROIS), figsize=(W_FULL * 1.25, 2.1 * len(ROWS_) + 0.5), squeeze=False, sharey="row")   # same y range per row
+    fig, axs = plt.subplots(len(ROWS_), len(ROIS), figsize=(W_FULL, 2.0 * len(ROWS_) + 0.5), squeeze=False, sharey="row")   # print size (16 cm); same y range per row
     rows, stats_, marks = [], {}, {}
     for i, (k, fx, ylab, xlab) in enumerate(ROWS_):
         for j, roi in enumerate(ROIS):
