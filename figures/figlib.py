@@ -1647,7 +1647,7 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_exam
     edges) for session 1 and session j instead of drawn ones."""
     rng = np.random.default_rng(4)
     tall = rdm_example is not None
-    fig = plt.figure(figsize=(W_FULL, 10.2 if tall else 8.4))
+    fig = plt.figure(figsize=(W_FULL, 9.3 if tall else 8.4))                 # tall version fits the A4 text height (24.7 cm)
     gs = fig.add_gridspec(3, 2, width_ratios=[1.6, 1.0], height_ratios=[1, 1, 1.75 if tall else 1], wspace=0.3, hspace=0.35, left=0.02, right=0.9, top=0.94, bottom=0.05)
     fig.suptitle(f"How the drift matrices are built ({model}, {roi})", fontsize=12, fontweight="bold", y=0.995)
     rows = [("Single voxel: cross-session prediction", (model, "val_r2", get_sv), "cvR²", ("test session", "train session"),
