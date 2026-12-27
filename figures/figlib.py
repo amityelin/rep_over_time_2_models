@@ -736,7 +736,7 @@ def _drift_pre(get, model, key, sign):
     return rois, pre, bool(rois) and bool(np.any(fdr_bh(p_pre) < 0.05))
 
 def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, show_between_row,
-                 roi_labels=True, ylabels=True, cols=(0, 1, 2), compact=False, letters=None, betw_spec=None, perm2=False, lag_title=True):
+                 roi_labels=True, ylabels=True, cols=(0, 1, 2), compact=False, letters=None, betw_spec=None, perm2=False, lag_title=True, letters_above=False, fs_scale=1.0):
     """Draw one model's per-ROI rows (matrix | measure vs lag | permutation test) into gs, plus the between-ROI row
     (only if this model drifts in some ROI; comparing drift across regions is meaningless otherwise, cf. Roth & Merriam Fig. 1F)."""
     rows, stats, subj_r, subj_rel, perm_axes = [], {}, {}, {}, {}
@@ -762,8 +762,8 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
           ax.set_ylabel(axis_labels[1] if (ylabels is True or (ylabels == "last" and i == len(rois) - 1)) else "", labelpad=0)
           for sp_ in ax.spines.values(): sp_.set_visible(False)
           cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04); cb.set_ticks([lo, hi])
-          cb.ax.set_yticklabels(_short2(lo, hi)); cb.ax.tick_params(labelsize=7 if compact else 8, length=2, pad=1); cb.outline.set_linewidth(0.4)
-          if roi_labels: ax.text(-0.95 if compact else (-1.15 if perm2 else (-0.85 if ylabels == "last" else -0.62)), 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11, fontweight="bold")
+          cb.ax.set_yticklabels(_short2(lo, hi)); cb.ax.tick_params(labelsize=7 if compact else 8 * fs_scale, length=2, pad=1); cb.outline.set_linewidth(0.4)
+          if roi_labels: ax.text(-0.95 if compact else (-1.15 if perm2 else (-0.85 if ylabels == "last" else -0.62)), 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11 * fs_scale, fontweight="bold")
           if i == 0: ax.set_title(f"mean {measure_label}"); top_ax["mat"] = ax
         # (b) measure vs lag
         ax = fig.add_subplot(gs[i, cols[1]]); C = np.array([lag_curve(G) for G in Gs]); x = np.arange(1, NSESS)
@@ -777,7 +777,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
         if i == 0 and lag_title and not (compact and cols[0] is not None):               # side-by-side layout: no lag title (it ran into the r title; the axis says lag)
             ax.set_title(f"{measure_label} vs lag" if compact else f"{measure_label}\nvs session lag", fontsize=9 if compact else None)
         if cols[0] is None and roi_labels:
-            ax.text(-0.9 if compact else -0.62, 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11, fontweight="bold")
+            ax.text(-0.9 if compact else -0.62, 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11 * fs_scale, fontweight="bold")
         rows += [dict(model=model, roi=roi, lag=int(l), mean=m_, sem=s_) for l, m_, s_ in zip(x, mu, se)]
         # (c) permutation test
         ax = fig.add_subplot(gs[i, cols[2]])
@@ -802,7 +802,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
             ax_.set_title(f"r = {stats[r]['mean']:.2f}".replace("-", "−") + (stars(q_) if q_ < 0.05 else ", n.s."), fontsize=8.5)
         else:
             ax_.set_title(("permutation test\n" if i_ == 0 else "") + f"r = {stats[r]['mean']:.2f}, " + fmt_p(stats[r]["q"]),
-                          fontsize=10 if i_ == 0 else 9.5)                       # drift strength (group mean r) and its FDR-corrected p
+                          fontsize=(10 if i_ == 0 else 9.5) * fs_scale)                       # drift strength (group mean r) and its FDR-corrected p
     def _between(ax, vals, ylabel, title):                                   # ax None: statistics only (reported in the text / JSON)
         V = np.column_stack([vals[r] for r in rois]); xs = np.arange(len(rois))
         ok = np.all(np.isfinite(V), 1); out = dict(n=int(ok.sum()))
@@ -834,7 +834,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
                 ax.plot([a, a, b, b], [yb - 0.03 * span, yb, yb, yb - 0.03 * span], color="#333333", lw=0.8, clip_on=False)
                 ax.text((a + b) / 2, yb - 0.01 * span, stars(q_), ha="center", va="bottom", fontsize=8)
             ax.set_ylim(lo_, max(hi_, top + len(sig) * step))
-            ax.set_title(f"By region\nFriedman p = {_pfmt(out['friedman_p'])}" if (compact or perm2) else f"{title}\nFriedman test, p = {_pfmt(out['friedman_p'])}", fontsize=8.5 if compact else 9.5)
+            ax.set_title(f"By region\nFriedman p = {_pfmt(out['friedman_p'])}" if (compact or perm2) else f"{title}\nFriedman test, p = {_pfmt(out['friedman_p'])}", fontsize=8.5 if compact else 9.5 * fs_scale)
             print(f"   between regions ({model}): Friedman p = {out['friedman_p']:.3g}; " +
                   "; ".join(f"{k} p={v['p']:.3g} q={v['q']:.3g}" for k, v in out["pairs"].items()))
         return out
@@ -857,7 +857,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
                       rel_slope=float(subj_rel[r][si]) if allow_rel_slope else np.nan) for si, v in enumerate(subj_r[r])]
     if letters:                                                              # one letter per column type, in order: matrix, lag, permutation, between
         pl = list(zip([top_ax[k] for k in ("mat", "lag", "perm", "betw") if k in top_ax], letters))
-        label_panels(fig, [p for p in pl if p[0] is not top_ax.get("betw")], align=True, above=compact or perm2)
+        label_panels(fig, [p for p in pl if p[0] is not top_ax.get("betw")], align=True, above=compact or perm2 or letters_above)
         label_panels(fig, [p for p in pl if p[0] is top_ax.get("betw")], above=perm2)        # compact: left of the panel; landscape: above it
     meta = dict(per_roi={r: dict(mean=float(stats[r]["mean"]), p=float(stats[r]["p"]), q=float(stats[r]["q"]), n_sig_subjects=stats[r]["n_sig"],
                                  n=stats[r]["nsub"]) for r in rois}, between_roi=betw)
@@ -1077,6 +1077,41 @@ def figure_drift_landscape(name, get, models, key, measure_label, sign=-1.0, all
         fig.add_artist(plt.Line2D([xs, xs], [0.02, 1 - 0.42 / H], transform=fig.transFigure, color="#c8c8c8", lw=0.8))
     fig.suptitle(title or measure_label, fontsize=11, fontweight="bold", y=1 + 0.25 / H, va="bottom")
     save_fig(fig, name, meta, rows); plt.show()
+    return meta
+
+def figure_drift_classic_landscape(name, get, models, key, measure_label, sign=-1.0, allow_rel_slope=False,
+                                   axis_labels=("test session", "train session"), title=None):
+    """The original side-by-side layout (per model: rows ROIs = matrix | measure vs lag | permutation test, then drift
+    strength by region underneath), drawn at print size for one landscape page (24.7 x 16 cm). To fit: text 7.5-9 pt,
+    'train session' only on the bottom matrix, shorter rows."""
+    pres = {m: _drift_pre(get, m, key, sign) for m, _ in models}
+    models = [(m, l) for m, l in models if pres[m][0]]
+    if not models: print(f"skip {name}: no data"); return None
+    nroi = max(len(pres[m][0]) for m, _ in models); any_drift = any(pres[m][2] for m, _ in models)
+    W, H = W_LAND, H_LAND; top_in, bot_in = 0.8, 0.32
+    meta = dict(figure=name, measure=key, models=[l for _, l in models], layout="original layout, landscape page, print size", **_DRIFT_META); rows = []
+    rc = {"font.size": 8, "axes.titlesize": 8.5, "axes.labelsize": 8, "xtick.labelsize": 7.5, "ytick.labelsize": 7.5}
+    with mpl.rc_context(rc):
+        fig = plt.figure(figsize=(W, H))
+        outer = fig.add_gridspec(2 if any_drift else 1, len(models), height_ratios=[nroi, 1.25] if any_drift else [1], hspace=0.42,
+                                 wspace=0.16, left=0.065, right=0.995, top=1 - top_in / H, bottom=bot_in / H)   # ROI rows, then drift by region
+        nlet = 0
+        for j, (m, lab) in enumerate(models):
+            rois, pre, has_drift = pres[m]
+            gs = outer[0, j].subgridspec(nroi, 5, width_ratios=[1, 0.95, 1.1, 0.15, 1.0], wspace=0.05, hspace=0.85)
+            bspec = outer[1, j].subgridspec(1, 3, width_ratios=[0.45, 1, 0.45])[1] if has_drift else None
+            n_here = 3 + (1 if has_drift else 0); lets = "ABCDEFGHIJ"[nlet:nlet + n_here]; nlet += n_here
+            mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, any_drift,
+                                         roi_labels=(j == 0), ylabels="last" if j == 0 else False, cols=(0, 2, 4), letters=lets, letters_above=True, fs_scale=0.85, betw_spec=bspec)
+            meta[lab] = mm; rows += rr
+            bb = outer[0, j].get_position(fig)
+            fig.text((bb.x0 + bb.x1) / 2, 1 - 0.06 / H, LABEL.get(m, lab), ha="center", va="top", fontsize=10.5, fontweight="bold", color=COL[model_base(m)])
+            print(f"{name} {lab}: " + "; ".join(f"{r} r={stats[r]['mean']:.3f} q={stats[r]['q']:.3g}" for r in rois))
+        if len(models) > 1:                                                  # thin separator between the models
+            xs = (outer[0, 0].get_position(fig).x1 + outer[0, 1].get_position(fig).x0) / 2
+            fig.add_artist(plt.Line2D([xs, xs], [0.02, 1 - 0.38 / H], transform=fig.transFigure, color="#c8c8c8", lw=0.8))
+        fig.suptitle(title or measure_label, fontsize=11, fontweight="bold", y=1 + 0.25 / H, va="bottom")
+        save_fig(fig, name, meta, rows); plt.show()
     return meta
 
 def figure_controls_landscape(name, get, members, key, measure_label, sign=-1.0, title=None, row_h=0.95, betw_h=1.2):
@@ -1327,7 +1362,7 @@ def run_drift_figures(prefix, get, measures, main=True, only=None, axis_labels=(
     if main and not only:                                                    # main text: SP and TS side by side, one figure per measure
         pair = [(model, label) for tag, model, label, is_main in CONDITIONS if is_main]
         for mtag, key, mlab, sign, rel in measures:
-            out[("SP_TS", mtag)] = figure_drift_landscape(f"{prefix}_SP_TS_{mtag}", get, pair, key, mlab, sign, rel, axis_labels,   # landscape page, print size
+            out[("SP_TS", mtag)] = figure_drift_classic_landscape(f"{prefix}_SP_TS_{mtag}", get, pair, key, mlab, sign, rel, axis_labels,   # original layout, landscape page
                                                              title=f"{LEVEL.get(prefix, prefix)}: {MEASURE_TITLE.get(mtag, mlab)}")
         return out
     # controls: the main SP model and its controls side by side, without the matrix column; every measure except single-voxel
