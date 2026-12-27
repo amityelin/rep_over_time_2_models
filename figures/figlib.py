@@ -1099,8 +1099,8 @@ def figure_drift_classic_landscape(name, get, models, key, measure_label, sign=-
         nlet = 0
         for j, (m, lab) in enumerate(models):
             rois, pre, has_drift = pres[m]
-            gs = outer[0, j].subgridspec(nroi, 5, width_ratios=[0.8, 1.06, 1.02, 0.25, 1.02], wspace=0.0, hspace=0.85)   # inches per block (~4.15):
-            # matrix | colour bar + its labels + lag y ticks + gap | lag | gap | permutation: the same visible gap (~0.25 in) between columns
+            gs = outer[0, j].subgridspec(nroi, 5, width_ratios=[0.8, 0.87, 0.89, 0.7, 0.89], wspace=0.0, hspace=0.85)   # inches per block (~4.15):
+            # matrix | colour bar + its labels + lag y ticks | lag | gap | permutation: about the same distance between the panel frames
             bspec = outer[1, j].subgridspec(1, 3, width_ratios=[0.45, 1, 0.45])[1] if has_drift else None
             n_here = 3 + (1 if has_drift else 0); lets = "ABCDEFGHIJ"[nlet:nlet + n_here]; nlet += n_here
             mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, any_drift,
