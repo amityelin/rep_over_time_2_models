@@ -1063,7 +1063,7 @@ def figure_drift_landscape(name, get, models, key, measure_label, sign=-1.0, all
     for j, (m, lab) in enumerate(models):
         rois, pre, has_drift = pres[m]
         x0 = (left_in + j * (blk_w + gap_in)) / W_LAND; x1 = (left_in + j * (blk_w + gap_in) + blk_w) / W_LAND
-        gs = fig.add_gridspec(nroi, 5, width_ratios=[1, 1.35, 1.2, 0.3, 0.8], wspace=0.05, hspace=0.95,
+        gs = fig.add_gridspec(nroi, 5, width_ratios=[0.95, 1.25, 1.1, 0.3, 1.1], wspace=0.05, hspace=0.95,
                               left=x0, right=x1, top=1 - top_in / H, bottom=bot_in / H)
         n_here = 3 + (1 if has_drift else 0); lets = "ABCDEFGHIJ"[nlet:nlet + n_here]; nlet += n_here
         mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, has_drift,
@@ -1095,7 +1095,7 @@ def figure_controls_landscape(name, get, members, key, measure_label, sign=-1.0,
     for j, m in enumerate(mem):
         rois, pre, has_drift = pres[m]
         x0 = (left_in + j * blk_w + (0.5 if j else 0)) / W_LAND; x1 = (left_in + (j + 1) * blk_w - gap_in) / W_LAND
-        gs = fig.add_gridspec(nroi + 1, 3, height_ratios=[row_h] * nroi + [betw_h], width_ratios=[1.35, 0.2, 0.8], wspace=0.05, hspace=1.1,
+        gs = fig.add_gridspec(nroi + 1, 3, height_ratios=[row_h] * nroi + [betw_h], width_ratios=[1.2, 0.22, 1.0], wspace=0.05, hspace=1.1,
                               left=x0, right=x1, top=1 - top_in / H, bottom=bot_in / H)
         mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, False, ("", ""), False, False,
                                      roi_labels=(j == 0), ylabels=False, cols=(None, 0, 2), compact=True, lag_title=False)
