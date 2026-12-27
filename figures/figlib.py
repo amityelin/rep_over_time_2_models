@@ -1672,6 +1672,7 @@ def figure_drift_schematic(name, get_sv, get_pop, model="SP", roi="V1", rdm_exam
             cb = plt.colorbar(im, ax=axM, fraction=0.046, pad=0.04); cb.set_ticks([lo, hi]); cb.ax.set_yticklabels(_short2(lo, hi))
             cb.ax.tick_params(labelsize=8, length=2); cb.set_label(cl, fontsize=8.5, labelpad=-4); cb.outline.set_linewidth(0.4)
         axM.set_xticks([0, NSESS - 1]); axM.set_xticklabels([1, NSESS]); axM.set_yticks([0, NSESS - 1]); axM.set_yticklabels([1, NSESS])
+        axM.set_title("session × session matrix", fontsize=8.5, pad=4, fontweight="normal")   # header, like the schematic's column headers
         axM.set_xlabel(names[0], labelpad=0); axM.set_ylabel(names[1], labelpad=0)
         for sp_ in axM.spines.values(): sp_.set_visible(False)
         if r == 0:      # train on session i, predict session j, compare with the measured responses of session j
