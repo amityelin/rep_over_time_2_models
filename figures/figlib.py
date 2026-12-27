@@ -773,7 +773,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
         ax.fill_between(x, mu - se, mu + se, color=mcol, alpha=0.25, lw=0, zorder=2)
         ax.plot(x, mu, color=mcol, lw=1.8, zorder=3)
         _lag_axes(ax); ax.yaxis.set_major_formatter(TICKFMT); ax.set_xlabel("session lag" if i == len(rois) - 1 else "", labelpad=0)
-        if compact: ax.yaxis.set_major_locator(MaxNLocator(3)); ax.set_xticks([1, 15, 29])
+        if compact: ax.yaxis.set_major_locator(MaxNLocator(3, steps=[1, 2, 5, 10])); ax.set_xticks([1, 15, 29])   # round ticks: short labels
         if i == 0 and lag_title and not (compact and cols[0] is not None):               # side-by-side layout: no lag title (it ran into the r title; the axis says lag)
             ax.set_title(f"{measure_label} vs lag" if compact else f"{measure_label}\nvs session lag", fontsize=9 if compact else None)
         if cols[0] is None and roi_labels:
@@ -857,8 +857,8 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
                       rel_slope=float(subj_rel[r][si]) if allow_rel_slope else np.nan) for si, v in enumerate(subj_r[r])]
     if letters:                                                              # one letter per column type, in order: matrix, lag, permutation, between
         pl = list(zip([top_ax[k] for k in ("mat", "lag", "perm", "betw") if k in top_ax], letters))
-        label_panels(fig, [p for p in pl if p[0] is not top_ax.get("betw")], align=True, above=compact)
-        label_panels(fig, [p for p in pl if p[0] is top_ax.get("betw")])                      # left of the panel (free space)
+        label_panels(fig, [p for p in pl if p[0] is not top_ax.get("betw")], align=True, above=compact or perm2)
+        label_panels(fig, [p for p in pl if p[0] is top_ax.get("betw")], above=perm2)        # compact: left of the panel; landscape: above it
     meta = dict(per_roi={r: dict(mean=float(stats[r]["mean"]), p=float(stats[r]["p"]), q=float(stats[r]["q"]), n_sig_subjects=stats[r]["n_sig"],
                                  n=stats[r]["nsub"]) for r in rois}, between_roi=betw)
     return meta, rows, stats
@@ -1072,6 +1072,9 @@ def figure_drift_landscape(name, get, models, key, measure_label, sign=-1.0, all
         meta[lab] = mm; rows += rr
         fig.text((x0 + x1) / 2, 1 - 0.08 / H, LABEL.get(m, lab), ha="center", va="top", fontsize=11, fontweight="bold", color=COL[model_base(m)])
         print(f"{name} {lab}: " + "; ".join(f"{r} r={stats[r]['mean']:.3f} q={stats[r]['q']:.3g}" for r in rois))
+    for k in range(1, nb + (1 if any_drift else 0)):                         # thin separators: SP | TS | by region
+        xs = (left_in + k * blk_w + (k - 1) * gap_in + gap_in / 2) / W_LAND
+        fig.add_artist(plt.Line2D([xs, xs], [0.02, 1 - 0.42 / H], transform=fig.transFigure, color="#c8c8c8", lw=0.8))
     fig.suptitle(title or measure_label, fontsize=11, fontweight="bold", y=1 + 0.25 / H, va="bottom")
     save_fig(fig, name, meta, rows); plt.show()
     return meta
@@ -1083,7 +1086,7 @@ def figure_controls_landscape(name, get, members, key, measure_label, sign=-1.0,
     if not mem: print(f"skip {name}: no data"); return None
     pres = {m: _drift_pre(get, m, key, sign) for m in mem}
     nroi = max(len(pres[m][0]) for m in mem); nc = len(mem)
-    left_in, right_in, gap_in, top_in, bot_in = 0.45, 0.05, 0.12, 0.78, 0.42
+    left_in, right_in, gap_in, top_in, bot_in = 0.45, 0.12, 0.2, 0.78, 0.42      # gap_in + lag offset: room for the r titles and the next y ticks
     blk_w = (W_LAND - left_in - right_in) / nc
     H = top_in + nroi * row_h + betw_h + bot_in
     if H > H_LAND + 0.05: print(f"   note: {name} is {H:.1f} in tall (landscape page {H_LAND} in)")
@@ -1091,8 +1094,8 @@ def figure_controls_landscape(name, get, members, key, measure_label, sign=-1.0,
     fig = plt.figure(figsize=(W_LAND, H)); subj = {}
     for j, m in enumerate(mem):
         rois, pre, has_drift = pres[m]
-        x0 = (left_in + j * blk_w + (0.42 if j else 0)) / W_LAND; x1 = (left_in + (j + 1) * blk_w - gap_in) / W_LAND
-        gs = fig.add_gridspec(nroi + 1, 3, height_ratios=[row_h] * nroi + [betw_h], width_ratios=[1.3, 0.25, 0.9], wspace=0.05, hspace=1.1,
+        x0 = (left_in + j * blk_w + (0.5 if j else 0)) / W_LAND; x1 = (left_in + (j + 1) * blk_w - gap_in) / W_LAND
+        gs = fig.add_gridspec(nroi + 1, 3, height_ratios=[row_h] * nroi + [betw_h], width_ratios=[1.35, 0.2, 0.8], wspace=0.05, hspace=1.1,
                               left=x0, right=x1, top=1 - top_in / H, bottom=bot_in / H)
         mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, False, ("", ""), False, False,
                                      roi_labels=(j == 0), ylabels=False, cols=(None, 0, 2), compact=True, lag_title=False)
@@ -1107,6 +1110,9 @@ def figure_controls_landscape(name, get, members, key, measure_label, sign=-1.0,
         fig.text(hx, 1 - 0.08 / H, "ABCDEFGH"[j], ha="left", va="top", fontsize=PANEL_FS, fontweight="bold")
         fig.text(hx + 0.24 / W_LAND, 1 - 0.1 / H, CTRL_HEADER2.get(m, m).replace("SP, ", ""), ha="left", va="top", fontsize=9, fontweight="bold", linespacing=1.1)
         print(f"{name} {CTRL_SHORT.get(m, m)}: " + "; ".join(f"{r} r={stats[r]['mean']:.3f} q={stats[r]['q']:.3g}" for r in rois))
+        if j:                                                                # thin separator between condition columns
+            xs = (left_in + j * blk_w + 0.02) / W_LAND
+            fig.add_artist(plt.Line2D([xs, xs], [0.02, 0.985], transform=fig.transFigure, color="#c8c8c8", lw=0.8))
     fig.suptitle(title or measure_label, fontsize=11, fontweight="bold", y=1 + 0.25 / H, va="bottom")
     save_fig(fig, name, out, rows); plt.show()
     return out
