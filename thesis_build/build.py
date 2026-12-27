@@ -15,6 +15,12 @@ body = d.element.body
 EN, HE = "Times New Roman", "Arial"
 TEXT_W = Cm(21 - 2 * 2.5)
 
+def add_tabs(p, tabs):
+    ppr = p._p.get_or_add_pPr(); pos = 0
+    for i, ch in enumerate(ppr):
+        if ch.tag in (qn('w:pStyle'), qn('w:keepNext'), qn('w:keepLines'), qn('w:pageBreakBefore'), qn('w:widowControl'), qn('w:numPr')): pos = i + 1
+    ppr.insert(pos, tabs)
+
 def el(tag, **attrs):
     e = OxmlElement(tag)
     for k, v in attrs.items(): e.set(qn(k), str(v))
@@ -41,7 +47,8 @@ def fmt_par(p, spacing=1.5, align=None, before=0, after=6, he=False):
     if align is not None: p.alignment = align
     if he:
         ppr = p._p.get_or_add_pPr()
-        if ppr.find(qn('w:bidi')) is None: ppr.insert(0, el('w:bidi'))
+        if ppr.find(qn('w:bidi')) is None:
+            ps = ppr.find(qn('w:pStyle')); ppr.insert(1 if ps is not None else 0, el('w:bidi'))
 
 # new paragraphs are made at the end of the body and then moved
 anchor = [None]
@@ -67,8 +74,28 @@ def logo_p():
 def place_line(city, year, he=False):
     p = newp(align=WD_ALIGN_PARAGRAPH.LEFT, before=110, after=0, he=he)
     ppr = p._p.get_or_add_pPr(); tabs = el('w:tabs')
-    tabs.append(el('w:tab', **{'w:val': 'right', 'w:pos': str(int(TEXT_W / 635))})); ppr.append(tabs)
+    tabs.append(el('w:tab', **{'w:val': 'right', 'w:pos': str(int(TEXT_W / 635))})); add_tabs(p, tabs)
     r = p.add_run(city + '\t' + year); set_run_font(r, 12, he=he); return p
+
+def fld_run(kind, instr=None):
+    r = el('w:r')
+    if kind == 'instr':
+        t = el('w:instrText'); t.set('{http://www.w3.org/XML/1998/namespace}space', 'preserve'); t.text = instr; r.append(t)
+    else:
+        r.append(el('w:fldChar', **{'w:fldCharType': kind}))
+    return r
+
+def wrap_field(paras, instr):
+    first, last = paras[0]._p, paras[-1]._p
+    ppr = first.find(qn('w:pPr')); pos = 1 if ppr is not None else 0
+    for i, r in enumerate([fld_run('begin'), fld_run('instr', ' ' + instr + ' '), fld_run('separate')]):
+        first.insert(pos + i, r)
+    last.append(fld_run('end'))
+
+def tc_field(p, text):
+    ppr = p._p.find(qn('w:pPr')); pos = 1 if ppr is not None else 0
+    rs = [fld_run('begin'), fld_run('instr', ' TC "' + text.replace('"', "'") + '" \\f f \\l 1 '), fld_run('end')]
+    for i, r in enumerate(rs): p._p.insert(pos + i, r)
 
 def page_break_p():
     p = d.add_paragraph(); p.add_run().add_break(WD_BREAK.PAGE); fmt_par(p, 1.0, after=0); return p
@@ -144,6 +171,7 @@ for p in d.paragraphs:
         for r in p.runs: set_run_font(r, 10)
         fmt_par(p, 1.0, WD_ALIGN_PARAGRAPH.JUSTIFY, before=0, after=12)
         figs.append((int(m.group(1)), m.group(2)))
+        tc_field(p, f"Figure {m.group(1)}. {m.group(2)}")
         continue
     if in_refs:
         continue
@@ -190,30 +218,31 @@ def toc_line(text, num, indent=0, bold=False):
     p.paragraph_format.left_indent = Cm(indent)
     ppr = p._p.get_or_add_pPr(); tabs = el('w:tabs')
     tabs.append(el('w:tab', **{'w:val': 'right', 'w:leader': 'dot', 'w:pos': str(int(TEXT_W / 635))}))
-    ppr.append(tabs)
+    add_tabs(p, tabs)
     r = p.add_run(text + '\t' + num); set_run_font(r, 12, bold)
     return p
 
 front(newp("Table of Contents", 16, True, align=WD_ALIGN_PARAGRAPH.LEFT, after=12))
-front(toc_line("Abstract", pages.get('Abstract', 'i'), 0, True))
+tocp = [front(toc_line("Abstract", pages.get('Abstract', 'i'), 0, True))]
 for lvl, t in heads:
-    front(toc_line(t, str(pages.get('H::' + t, '00')), 0 if lvl == 2 else 0.6, lvl == 2))
-front(toc_line("תקציר", pages.get('Hebrew', 'א'), 0, True))
+    tocp.append(front(toc_line(t, str(pages.get('H::' + t, '00')), 0 if lvl == 2 else 0.6, lvl == 2)))
+tocp.append(front(toc_line("תקציר", pages.get('Hebrew', 'א'), 0, True)))
+wrap_field(tocp, 'TOC \\o "2-3" \\h \\z \\u')
 front(page_break_p())
 front(newp("List of Figures", 16, True, align=WD_ALIGN_PARAGRAPH.LEFT, after=12))
-for n, t in figs:
-    front(toc_line(f"Figure {n}. {t}", str(pages.get(f'F::{n}', '00')), 0))
+lofp = [front(toc_line(f"Figure {n}. {t}", str(pages.get(f'F::{n}', '00')), 0)) for n, t in figs]
+wrap_field(lofp, 'TOC \\f f \\h \\z')
 front(page_break_p())
 front(newp("List of Abbreviations", 16, True, align=WD_ALIGN_PARAGRAPH.LEFT, after=12))
 for a, b in C.ABBREV:
     p = newp(align=WD_ALIGN_PARAGRAPH.LEFT, spacing=1.15, after=2)
-    ppr = p._p.get_or_add_pPr(); tabs = el('w:tabs'); tabs.append(el('w:tab', **{'w:val': 'left', 'w:pos': '2268'})); ppr.append(tabs)
+    ppr = p._p.get_or_add_pPr(); tabs = el('w:tabs'); tabs.append(el('w:tab', **{'w:val': 'left', 'w:pos': '2268'})); add_tabs(p, tabs)
     r = p.add_run(a); set_run_font(r, 12, True); r2 = p.add_run('\t' + b); set_run_font(r2, 12)
     front(p)
 endA = front(newp('', after=0))           # end of section A (unnumbered)
 end_section_here(endA)
 # abstract (section B, roman)
-front(newp("Abstract", 16, True, align=WD_ALIGN_PARAGRAPH.LEFT, after=12))
+ah = front(newp("Abstract", 16, True, align=WD_ALIGN_PARAGRAPH.LEFT, after=12, style='Heading 2'))
 for t in C.ABSTRACT_EN:
     front(newp(t, 12, align=WD_ALIGN_PARAGRAPH.JUSTIFY, after=6))
 endB = front(newp('', after=0))
@@ -226,7 +255,7 @@ cur = endC
 def back(p):
     global cur
     cur._p.addnext(p._p); cur = p; return p
-back(newp("תקציר", 16, True, align=WD_ALIGN_PARAGRAPH.LEFT, after=12, he=True))
+back(newp("תקציר", 16, True, align=WD_ALIGN_PARAGRAPH.RIGHT, after=12, he=True, style='Heading 2'))
 for t in C.ABSTRACT_HE:
     back(newp(t, 12, align=WD_ALIGN_PARAGRAPH.JUSTIFY, after=6, he=True))
 endD = back(newp('', after=0)); end_section_here(endD)
