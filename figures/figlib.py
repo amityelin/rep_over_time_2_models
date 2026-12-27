@@ -726,11 +726,12 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
           ax = fig.add_subplot(gs[i, cols[0]]); M = Gs.mean(0); np.fill_diagonal(M, np.nan)
           lo, hi = np.nanpercentile(M, [2, 98]); im = ax.imshow(M, cmap=_cmap_grey_diag(), vmin=lo, vmax=hi, interpolation="nearest")
           ax.set_xticks([0, NSESS - 1]); ax.set_xticklabels([1, NSESS]); ax.set_yticks([0, NSESS - 1]); ax.set_yticklabels([1, NSESS])
-          ax.set_xlabel(axis_labels[0] if i == len(rois) - 1 else "", labelpad=0); ax.set_ylabel(axis_labels[1] if ylabels else "", labelpad=0)
+          ax.set_xlabel(axis_labels[0] if i == len(rois) - 1 else "", labelpad=0)
+          ax.set_ylabel(axis_labels[1] if (ylabels is True or (ylabels == "last" and i == len(rois) - 1)) else "", labelpad=0)
           for sp_ in ax.spines.values(): sp_.set_visible(False)
           cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04); cb.set_ticks([lo, hi])
           cb.ax.set_yticklabels(_short2(lo, hi)); cb.ax.tick_params(labelsize=8, length=2); cb.outline.set_linewidth(0.4)
-          if roi_labels: ax.text(-0.62, 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11, fontweight="bold")
+          if roi_labels: ax.text(-0.85 if ylabels == "last" else -0.62, 0.5, roi, transform=ax.transAxes, rotation=90, va="center", ha="center", fontsize=11, fontweight="bold")
           if i == 0: ax.set_title(f"mean {measure_label}")
         # (b) measure vs lag
         ax = fig.add_subplot(gs[i, cols[1]]); C = np.array([lag_curve(G) for G in Gs]); x = np.arange(1, NSESS)
@@ -868,6 +869,88 @@ def figure_drift_per_roi_pair(name, get, models, key, measure_label, sign=-1.0, 
     save_fig(fig, name, meta, rows); plt.show()
     return meta
 
+PAGE_H = 9.4                                                    # inches: A4 text height (24.7 cm) minus room for a line of caption
+
+def figure_drift_per_roi_stacked(name, get, models, key, measure_label, sign=-1.0, allow_rel_slope=False,
+                                 axis_labels=("test session", "train session"), title=None, row_h=1.12, betw_h=1.75):
+    """Print-size layout (16 cm wide): one image per model, each fitting on one A4 page, so a figure spans two pages
+    (part 1 SP, part 2 TS; the caption goes under part 2). Each image = rows ROIs (matrix | measure vs lag |
+    permutation test) + the between-ROI row (only if the model drifts in some ROI). Saved as <name>_part1, _part2, ...
+    Same statistics as figure_drift_per_roi_pair; the JSON of each part holds that model's statistics."""
+    pres = {m: _drift_pre(get, m, key, sign) for m, _ in models}
+    models = [(m, l) for m, l in models if pres[m][0]]
+    if not models: print(f"skip {name}: no data"); return None
+    meta_all = dict(figure=name, measure=key, models=[l for _, l in models], layout="stacked, print size, one part per model")
+    for k, (m, lab) in enumerate(models):
+        rois, pre, has_drift = pres[m]
+        top_h, bot_h = 1.05, 0.5
+        H = top_h + len(rois) * row_h + (betw_h if has_drift else 0.0) + bot_h
+        if H > PAGE_H: print(f"   note: {name} part {k + 1} is {H:.1f} in tall (page {PAGE_H} in)")
+        fig = plt.figure(figsize=(W_FULL, H))
+        gs = fig.add_gridspec(len(rois) + (1 if has_drift else 0), 5,
+                              height_ratios=[row_h] * len(rois) + ([betw_h] if has_drift else []),
+                              width_ratios=[1, 0.95, 1.45, 0.2, 1.2], wspace=0.05, hspace=1.0,
+                              left=0.17, right=0.985, top=1 - top_h / H, bottom=bot_h / H)
+        mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, has_drift,
+                                     ylabels="last", cols=(0, 2, 4))
+        part = f"Part {k + 1} of {len(models)}: " if len(models) > 1 else ""
+        fig.suptitle(title or measure_label, fontsize=11, fontweight="bold", y=1 - 0.08 / H, va="top")
+        fig.text(0.5, 1 - 0.42 / H, part + LABEL.get(m, lab), ha="center", va="top", fontsize=10, fontweight="bold", color=COL[model_base(m)])
+        meta = dict(figure=f"{name}_part{k + 1}", measure=key, model=lab, layout="stacked, print size", **_DRIFT_META, **mm)
+        save_fig(fig, f"{name}_part{k + 1}", meta, rr); plt.show()
+        meta_all[lab] = mm
+        print(f"{name} {lab}: " + "; ".join(f"{r} r={stats[r]['mean']:.3f} q={stats[r]['q']:.3g}" for r in rois))
+    return meta_all
+
+def figure_control_summary(name, get, members, key, measure_label, sign=-1.0, title=None, main="SP"):
+    """Print-size summary of the control analyses (16 cm wide): drift strength per region for the main analysis and
+    each control. Dots, subjects; marker and bar, mean ± SEM; stars, session-order permutation test (1000 orders,
+    FDR across regions within each condition, as in the per-ROI figures). Replaces the multi-column control grids."""
+    conds = [c for c in [main] + list(members) if any(get(c, key, r) is not None for r in ROIS)]
+    if not conds: print(f"skip {name}: no data"); return None
+    names = {main: "main analysis", **CTRL_SHORT}
+    shades = ["#B2182B", "#E3828C", "#8c8c8c", "#67001F", "#4d4d4d", "#d6604d"]                       # SP family + greys
+    marks = ["o", "v", "s", "D", "^", "P"]
+    fig, ax = plt.subplots(figsize=(W_FULL, 3.3))
+    nc = len(conds); w = 0.8 / nc; rows = []; meta = dict(figure=name, measure=key, conditions=[names.get(c, c) for c in conds],
+                                                          layout="control summary, print size", **_DRIFT_META)
+    rng = np.random.default_rng(0)
+    for k, c in enumerate(conds):
+        rois, pre, _ = _drift_pre(get, c, key, sign)
+        p = [(np.sum(n_.mean(0) >= o_.mean()) + 1) / (n_.shape[1] + 1) for o_, n_ in pre.values()]
+        q = dict(zip(rois, fdr_bh(p))); meta[names.get(c, c)] = {}
+        for r in rois:
+            xi = ROIS.index(r) + (k - (nc - 1) / 2) * w
+            obs = pre[r][0]; mu, se = obs.mean(), sem(obs)
+            ax.scatter(xi + rng.uniform(-0.22, 0.22, len(obs)) * w, obs, s=7, color="#bdbdbd", zorder=1, lw=0)
+            ax.errorbar(xi, mu, yerr=se, color=shades[k % len(shades)], marker=marks[k % len(marks)], ms=5.5, lw=1.4, capsize=0, zorder=3,
+                        mec="white", mew=0.5)
+            ax.text(xi, max(obs.max(), mu + se) + 0.02, stars(q[r]) if q[r] < 0.05 else "n.s.", ha="center", va="bottom",
+                    fontsize=7 if q[r] < 0.05 else 6.5, rotation=0, color="#222222")
+            meta[names.get(c, c)][r] = dict(mean=float(mu), sem=float(se), p=float(p[rois.index(r)]), q=float(q[r]))
+            rows += [dict(condition=names.get(c, c), roi=r, subject=SUBJECTS[i], drift_r=float(v)) for i, v in enumerate(obs)]
+            rows += [dict(condition=names.get(c, c), roi=r, mean=float(mu), sem=float(se), q=float(q[r]))]
+        V = np.column_stack([pre[r][0] for r in rois]); okr = np.all(np.isfinite(V), 1)   # between regions (stats only, as in the per-ROI figures)
+        if np.any(np.array(list(q.values())) < 0.05) and okr.sum() >= 3 and len(rois) >= 3:
+            fp = float(friedmanchisquare(*V[okr].T).pvalue); prs = [(i, j) for i in range(len(rois)) for j in range(i + 1, len(rois))]
+            pp = [float(wilcoxon(V[okr, i], V[okr, j]).pvalue) for i, j in prs]
+            meta[names.get(c, c)]["between_roi"] = dict(friedman_p=fp, pairs={f"{rois[i]} vs {rois[j]}": dict(p=p_, q=float(q_))
+                                                                             for (i, j), p_, q_ in zip(prs, pp, fdr_bh(pp))})
+            print(f"   between regions ({names.get(c, c)}): Friedman p = {fp:.3g}; " +
+                  "; ".join(f"{k_} q={v_['q']:.3g}" for k_, v_ in meta[names.get(c, c)]["between_roi"]["pairs"].items()))
+        print(f"{name} {names.get(c, c)}: " + "; ".join(f"{r} r={meta[names.get(c, c)][r]['mean']:.3f} q={meta[names.get(c, c)][r]['q']:.3g}" for r in rois))
+    ax.axhline(0, color="#999999", lw=0.6, zorder=0)
+    ax.set_xticks(range(len(ROIS))); ax.set_xticklabels(ROIS); ax.set_xlim(-0.5, len(ROIS) - 0.5)
+    ax.tick_params(axis="x", length=0); ax.set_ylabel("drift strength (r)")
+    lo, hi = ax.get_ylim(); ax.set_ylim(lo, hi + 0.06 * (hi - lo))
+    h = [plt.Line2D([], [], color=shades[k % len(shades)], marker=marks[k % len(marks)], ms=5.5, lw=1.4, mec="white", mew=0.5) for k in range(nc)]
+    fig.legend(h, [names.get(c, c) for c in conds], loc="upper center", ncol=3, bbox_to_anchor=(0.5, 0.98), fontsize=8,
+               handlelength=1.6, columnspacing=1.2)
+    fig.suptitle(title or measure_label, fontsize=11, fontweight="bold", y=1.04)
+    fig.subplots_adjust(top=0.8, bottom=0.1, left=0.1, right=0.99)
+    save_fig(fig, name, meta, rows); plt.show()
+    return meta
+
 # ---- conditions shown with the per-ROI layout (same list for single voxel, population and RDM) ----
 # (file tag, model key in the data dict, label, main figure?)  TS matched voxels is not used (SP-only control, decision #58).
 CONDITIONS = [("SP_raw", "SP", "SP", True), ("TS_raw", "TS", "TS", True),
@@ -920,9 +1003,8 @@ def run_drift_figures(prefix, get, measures, main=True, only=None, axis_labels=(
     if main and not only:                                                    # main text: SP and TS side by side, one figure per measure
         pair = [(model, label) for tag, model, label, is_main in CONDITIONS if is_main]
         for mtag, key, mlab, sign, rel in measures:
-            out[("SP_TS", mtag)] = figure_drift_per_roi_pair(f"{prefix}_SP_TS_{mtag}", get, pair, key, mlab, sign, rel, axis_labels,
-                                                             level=LEVEL.get(prefix),
-                                                             title=f"{LEVEL.get(prefix, prefix)}: {MEASURE_TITLE.get(mtag, mlab)}")
+            out[("SP_TS", mtag)] = figure_drift_per_roi_stacked(f"{prefix}_SP_TS_{mtag}", get, pair, key, mlab, sign, rel, axis_labels,   # print size: part 1 SP, part 2 TS
+                                                                title=f"{LEVEL.get(prefix, prefix)}: {MEASURE_TITLE.get(mtag, mlab)}")
         return out
     # controls: the main SP model and its controls side by side, without the matrix column; every measure except single-voxel
     # Pearson's r (no drift in the main analysis; unchanged by per-session mean/variance scaling)
@@ -932,9 +1014,8 @@ def run_drift_figures(prefix, get, measures, main=True, only=None, axis_labels=(
         if mtag == "pearson": continue
         mem = [m for m in members if not only or tags[m] in only]
         if not mem: continue
-        out[(gname, mtag)] = figure_drift_per_roi_pair(f"{prefix}_{gname}_{mtag}", get, [(m, lab[m]) for m in mem], key, mlab, sign, False,   # narrow blocks: drift strength by region only
-                                                       axis_labels, level=LEVEL.get(prefix), show_matrix=False, width=W_FULL * 0.62 * len(mem) + 0.5,
-                                                       title=f"{LEVEL.get(prefix, prefix)} {gtitle}: {MEASURE_TITLE.get(mtag, mlab)}")
+        out[(gname, mtag)] = figure_control_summary(f"{prefix}_{gname}_{mtag}", get, mem, key, mlab, sign,   # print size: drift strength per region, main SP + controls
+                                                    title=f"{LEVEL.get(prefix, prefix)} {gtitle}: {MEASURE_TITLE.get(mtag, mlab)}")
     return out
 
 
