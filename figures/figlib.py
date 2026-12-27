@@ -802,7 +802,7 @@ def _drift_block(fig, gs, get, rois, pre, model, key, measure_label, sign, allow
             q_ = stats[r]["q"]                                                 # one line: r and FDR-corrected significance (stars)
             ax_.set_title(f"r = {stats[r]['mean']:.2f}".replace("-", "−") + (stars(q_) if q_ < 0.05 else ", n.s."), fontsize=8.5)
         else:
-            ax_.set_title(("permutation test\n" if i_ == 0 else "") + f"r = {stats[r]['mean']:.2f}, " + fmt_p(stats[r]["q"]),
+            ax_.set_title(("permutation test\n" if i_ == 0 else "") + f"r = {stats[r]['mean']:.2f}, ".replace("-", "−") + fmt_p(stats[r]["q"]),
                           fontsize=(10 if i_ == 0 else 9.5) * fs_scale)                       # drift strength (group mean r) and its FDR-corrected p
     def _between(ax, vals, ylabel, title):                                   # ax None: statistics only (reported in the text / JSON)
         V = np.column_stack([vals[r] for r in rois]); xs = np.arange(len(rois))
@@ -1094,7 +1094,7 @@ def figure_drift_classic_landscape(name, get, models, key, measure_label, sign=-
     rc = {"font.size": 8, "axes.titlesize": 8.5, "axes.labelsize": 8, "xtick.labelsize": 7.5, "ytick.labelsize": 7.5}
     with mpl.rc_context(rc):
         fig = plt.figure(figsize=(W, H))
-        outer = fig.add_gridspec(2 if any_drift else 1, len(models), height_ratios=[nroi, 1.25] if any_drift else [1], hspace=0.42,
+        outer = fig.add_gridspec(2, len(models), height_ratios=[nroi, 1.25], hspace=0.42,              # same geometry in every drift figure
                                  wspace=0.16, left=0.065, right=0.995, top=1 - top_in / H, bottom=bot_in / H)   # ROI rows, then drift by region
         nlet = 0
         for j, (m, lab) in enumerate(models):
@@ -1102,6 +1102,9 @@ def figure_drift_classic_landscape(name, get, models, key, measure_label, sign=-
             gs = outer[0, j].subgridspec(nroi, 5, width_ratios=[0.8, 0.87, 0.89, 0.7, 0.89], wspace=0.0, hspace=0.85)   # inches per block (~4.15):
             # matrix | colour bar + its labels + lag y ticks | lag | gap | permutation: about the same distance between the panel frames
             bspec = outer[1, j].subgridspec(1, 3, width_ratios=[0.45, 1, 0.45])[1] if has_drift else None
+            if not has_drift:                                                # bottom row kept empty: no region drifts, so no comparison
+                axn = fig.add_subplot(outer[1, j]); axn.axis("off")
+                axn.text(0.5, 0.5, "no drift", ha="center", va="center", fontsize=8, color="#555555", transform=axn.transAxes)
             n_here = 3 + (1 if has_drift else 0); lets = "ABCDEFGHIJ"[nlet:nlet + n_here]; nlet += n_here
             mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, allow_rel_slope, axis_labels, has_drift, any_drift,
                                          roi_labels=(j == 0), ylabels="last" if j == 0 else False, cols=(0, 2, 4), letters=lets, letters_above=True, fs_scale=0.85, betw_spec=bspec)
@@ -1130,7 +1133,7 @@ def figure_controls_classic_landscape(name, get, members, key, measure_label, si
                                  wspace=0.42, left=0.06, right=0.995, top=1 - top_in / H, bottom=bot_in / H)
         for j, m in enumerate(mem):
             rois, pre, has_drift = pres[m]
-            gs = outer[0, j].subgridspec(nroi, 3, width_ratios=[1.2, 0.15, 1.0], wspace=0.05, hspace=0.85)
+            gs = outer[0, j].subgridspec(nroi, 3, width_ratios=[1.15, 0.32, 0.95], wspace=0.05, hspace=0.85)
             bspec = outer[1, j].subgridspec(1, 3, width_ratios=[0.12, 1, 0.12])[1] if has_drift else None
             mm, rr, stats = _drift_block(fig, gs, get, rois, pre, m, key, measure_label, sign, False, axis_labels=("", ""), has_drift=has_drift,
                                          show_between_row=has_drift, roi_labels=(j == 0), ylabels=False, cols=(None, 0, 2),
