@@ -1139,7 +1139,7 @@ def figure_controls_classic_landscape(name, get, members, key, measure_label, si
             out[CTRL_SHORT.get(m, m)] = mm; rows += rr
             if any_drift and not has_drift:
                 axn = fig.add_subplot(outer[1, j]); axn.axis("off")
-                axn.text(0.5, 0.5, "no region drifts:\nnot compared", ha="center", va="center", fontsize=8, color="#555555", transform=axn.transAxes)
+                axn.text(0.5, 0.5, "no drift", ha="center", va="center", fontsize=8, color="#555555", transform=axn.transAxes)
             bb = outer[0, j].get_position(fig)
             fig.text(bb.x0 - 0.02, 1 - 0.06 / H, "ABCDEFGH"[j], ha="left", va="top", fontsize=PANEL_FS, fontweight="bold")
             fig.text(bb.x0 + 0.22 / W - 0.02, 1 - 0.08 / H, CTRL_HEADER2.get(m, m).replace("SP, ", ""), ha="left", va="top",
