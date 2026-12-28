@@ -178,7 +178,7 @@ class fwrf_feature_loader:
                 else:
 
                     # ------------------------------------------------------------
-                    # MODIFICATION (Amit Yelin / Claude, Oct 2026)
+                    # MODIFICATION (Amit Yelin, Oct 2026)
                     # The two PCA pipelines save files under different names:
                     #   Henderson replication (pca_texture_feats.py):
                     #     PCA_<type>_v<pct>_henderson_replication/..._concat_v<pct>_grid<g>.h5py
@@ -236,7 +236,7 @@ class fwrf_feature_loader:
         n_cols_labelled = len(self.feature_column_labels)
         if self.ll_only:
             # ------------------------------------------------------------
-            # MODIFICATION (Amit Yelin / Claude, Nov 2026)
+            # MODIFICATION (Amit Yelin, Nov 2026)
             # LL-only control: the first 49 columns of a pcaHL per-group file
             # are the raw lower-order features (groups 0-3); the batch loader
             # keeps columns [0:max_features], so restricting the labels to these
@@ -282,7 +282,7 @@ class fwrf_feature_loader:
             )
 
         # ------------------------------------------------------------
-        # MODIFICATION (Amit Yelin / Claude, Oct 2026)
+        # MODIFICATION (Amit Yelin, Oct 2026)
         # Safety check: the number of feature labels must equal the number
         # of feature columns in the file. Previously a mismatch was silently
         # "resolved" by truncating the file to max_features columns in

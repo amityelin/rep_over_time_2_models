@@ -78,7 +78,7 @@ def get_feature_inds_pca(image_set, pca_pct_var, pca_type='pcaHL', \
                          which_prf_grid=5, henderson_pca=False, pca_tag=None):
 
     # ============================================================
-    # MODIFICATION (Amit Yelin / Claude, Oct 2026)
+    # MODIFICATION (Amit Yelin, Oct 2026)
     # ------------------------------------------------------------
     # The Henderson-replication PCA (separate PCA per higher-level
     # feature group, from pca_texture_feats.py) is saved in its own

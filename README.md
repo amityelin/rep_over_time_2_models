@@ -1,61 +1,36 @@
-# Master's thesis in progress: comparing two models on NSD
+# Representational drift in human visual cortex (V1–hV4)
 
-This repository contains the analysis code for my master's thesis, which is currently in progress. The project uses Natural Scenes Dataset (NSD) images and fMRI measurements to compare two computational models of human visual-cortex responses and investigate how representations change over time.
+Analysis code for the MSc thesis *Representational Drift across Models and Regions in the Human Visual Cortex* (Amit Yelin, Bar-Ilan University, 2026; supervisor: Dr. Zvi N. Roth).
 
-This is a **multi-notebook research codebase**, not a single notebook. The analysis is divided into ordered stages for feature construction, population-receptive-field (pRF) sampling, voxel-wise regression, permutation analysis, aggregation, and visualization.
+The thesis asks whether the representational drift that Roth and Merriam (2023) found in human V1 also occurs in V2, V3 and hV4, at which level it appears (single voxels, population responses, representational geometry), and whether it depends on the feature space used to model the responses. It uses the first 30 sessions of the Natural Scenes Dataset (NSD; Allen et al., 2022) and two encoding models:
 
-> **Project status:** thesis research in development. `SP_Model/` contains the steerable-pyramid workflow; `TS_Model/` contains the texture-statistics model (adapted from Henderson et al., 2023), its notebooks, and a validation against the original published fits (see `TS_Model/README.md`). The repository should not be interpreted as a completed two-model comparison until the final thesis results are added.
+- **SP** — a steerable-pyramid model of orientation and spatial-frequency filter outputs (18 predictors), as in Roth and Merriam (2023);
+- **TS** — the texture-statistics model of Henderson et al. (2023), reduced to 58 predictors (49 lower-order statistics and the first principal component of each of the nine higher-order groups).
 
-## Research objective
-
-The thesis asks how well two computational feature models explain NSD fMRI responses and whether their learned or predicted representations remain stable across measurement sessions. The model pipelines are analyzed using the same broader NSD research framework so their results can ultimately be compared.
-
-## Current analysis pipeline
-
-The `SP_Model/` workflow contains nine notebooks:
-
-| Step | Notebook | Purpose |
-|---:|---|---|
-| 0 | `0_nsd_steerable_pipeline.ipynb` | Construct steerable-pyramid features from NSD stimuli |
-| 1 | `1_nsd_prf_sampling_from_pyramid.ipynb` | Sample model features using voxel pRF parameters |
-| 2 | `2_nsd_regresion_prf_split.ipynb` | Fit session-split voxel regression models |
-| 3 | `3_Combine_Session__ROIs.ipynb` | Combine session and ROI outputs |
-| 4 | `4_Save_Permutations_for_Session_Drift.ipynb` | Generate session-drift permutations |
-| 5 | `5_sim_pop_response_expand.ipynb` | Expand simulated population responses |
-| 6 | `6_save_perm_pop_expand.ipynb` | Generate permutation outputs for expanded responses |
-| 7 | `7_plots.ipynb` | Aggregate and visualize results |
-| 8 | `8_SP_wholedata_validation.ipynb` | Fit the SP model once on all data and validate on the shared-1000 images (Henderson-style), for comparison with session-wise fits and with the TS model |
+Each model is fitted separately to every session (OLS) and tested on every other session; drift is the correlation between a cross-session measure and session lag, tested with session-order permutations.
 
 ## Repository structure
 
-```text
-.
-├── SP_Model/
-│   ├── 0_nsd_steerable_pipeline.ipynb
-│   ├── 1_nsd_prf_sampling_from_pyramid.ipynb
-│   ├── 2_nsd_regresion_prf_split.ipynb
-│   ├── 3_Combine_Session__ROIs.ipynb
-│   ├── 4_Save_Permutations_for_Session_Drift.ipynb
-│   ├── 5_sim_pop_response_expand.ipynb
-│   ├── 6_save_perm_pop_expand.ipynb
-│   ├── 7_plots.ipynb
-│   ├── 8_SP_wholedata_validation.ipynb
-│   └── upload_pyr_files_to_drive.py
-└── TS_Model/
-    ├── README.md
-    ├── requirements.txt
-    ├── notebooks/          # TS fitting, diagnostics, Henderson validation (fig3_TS_SP_comparison.ipynb)
-    └── texturemodel/       # modified copy of Henderson's texturemodel code
-```
+| Folder | Contents |
+|---|---|
+| `SP_Model/` | Steerable-pyramid pipeline, notebooks 0–8 in order: features, pRF pooling, session-wise regression, permutations, simulated population responses, whole-data validation (see `SP_Model/README.md`) |
+| `TS_Model/` | Texture-statistics model: `texturemodel/` is a modified copy of the code of Henderson et al. (2023); `notebooks/` holds fitting, PCA, diagnostics and population simulation (see `TS_Model/README.md`) |
+| `analysis/` | Cross-model analyses (single-voxel drift, population and RDM drift with matched voxel counts) |
+| `figures/` | One notebook per thesis section; all import `figlib.py` (see `figures/README.md`) |
+| `nsd/` | NSD experiment-design and ROI files used by the code |
 
-## Data and reproducibility
+## Data
 
-The NSD images, fMRI responses, derived feature arrays, and model outputs are not distributed here. Obtain NSD data through the official access process and follow its data-use terms. The notebooks require separately configured data and output paths as well as substantial storage and compute resources.
+NSD data are not distributed here. They are available at <http://naturalscenesdataset.org> after agreeing to the NSD terms of use. The notebooks were run in Google Colab with the data on Google Drive; paths are set at the top of each notebook and must be changed for another environment. Feature extraction and the session-wise fits need substantial storage and compute.
 
-For review, read the notebooks in numerical order. Before a fresh run, configure paths for the execution environment, inspect notebook dependencies, and validate each pipeline on a small subset.
+## Reproducing the thesis figures
 
-## Scientific context
+1. Run the SP pipeline (`SP_Model/`, notebooks 0–6 and 8) and the TS pipeline (`TS_Model/`, see its README).
+2. Run `figures/F0_check_inputs.ipynb` to confirm that all inputs exist.
+3. Run the figure notebooks `figures/F1`–`F9`.
 
-The session-drift analysis is inspired by:
+## References
 
-Roth, Z. N., & Merriam, E. P. (2023). Representations in human primary visual cortex drift over time. *Nature Communications, 14*, 4422. https://doi.org/10.1038/s41467-023-40144-w
+- Allen, E. J., et al. (2022). A massive 7T fMRI dataset to bridge cognitive neuroscience and artificial intelligence. *Nature Neuroscience, 25*, 116–126. https://doi.org/10.1038/s41593-021-00962-x
+- Henderson, M. M., Tarr, M. J., & Wehbe, L. (2023). A texture statistics encoding model reveals hierarchical feature selectivity across human visual cortex. *Journal of Neuroscience, 43*(22), 4144–4161. https://doi.org/10.1523/JNEUROSCI.1822-22.2023 — original code: <https://github.com/mmhenderson/texturemodel>
+- Roth, Z. N., & Merriam, E. P. (2023). Representations in human primary visual cortex drift over time. *Nature Communications, 14*, 4422. https://doi.org/10.1038/s41467-023-40144-w

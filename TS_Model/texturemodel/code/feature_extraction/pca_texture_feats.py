@@ -30,7 +30,7 @@ def run_pca_texture_pyramid(subject=None,
                             fixed_n_per_group=0, zscore_before_pca=False):
 
     # ============================================================
-    # MODIFICATION (Amit Yelin / Claude, Oct 2026)
+    # MODIFICATION (Amit Yelin, Oct 2026)
     # ------------------------------------------------------------
     # fixed_n_per_group = K > 0: keep exactly K PCs from every PCA
     #   group (instead of the number of PCs reaching min_pct_var), so
